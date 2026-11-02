@@ -12,6 +12,7 @@ from armada_domains.queue.service import PrinterQueueService
 from armada_ipc.application_info import ApplicationInfo
 from armada_ipc.file import FileIpc
 from armada_ipc.legal import LegalIpc
+from armada_ipc.logs import LogsIpc
 from armada_ipc.print_job import PrintJobIpc
 from armada_ipc.printer import PrinterIpc
 from armada_ipc.printer_queue import PrinterQueueIpc
@@ -38,6 +39,7 @@ class Ipc:
         slicer_configuration: SlicerConfigurationService,
         sessions: SessionService,
         theme_file: ThemeFile,
+        logs: LogsIpc,
     ) -> None:
         self.application_info = ApplicationInfo()
         self.print_job = PrintJobIpc(print_jobs)
@@ -48,3 +50,4 @@ class Ipc:
         self.slicer_configuration = SlicerConfigurationIpc(slicer_configuration)
         self.session = SessionIpc(sessions)
         self.theme = ThemeIpc(theme_file)
+        self.logs = logs

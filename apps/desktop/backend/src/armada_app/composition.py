@@ -1,12 +1,15 @@
 """The desktop's composition root: the only place infrastructure is constructed and handed to the
 domain services that IPC exposes."""
 
+import platform
 from datetime import UTC, datetime
+from importlib.metadata import version
 
 from organization_info import read
 from proto_utils.gen.organization.v1 import organization_info_pb2
 from proto_utils.mappers import AgreementMapper
 
+from armada_app.dialogs import choose_save_path
 from armada_domains.auth.service import SessionService
 from armada_domains.content_asset.service import FileService
 from armada_domains.fleet.service import PrinterService
@@ -26,7 +29,10 @@ from armada_infrastructure.identity_provider.oidc_sessions import OidcSessions
 from armada_infrastructure.local_agreements import LocalAgreements
 from armada_infrastructure.temp_user import temp_user_id
 from armada_ipc import Ipc
+from armada_ipc.logs import LogsIpc
 from armada_runtime.environment import Environment
+from armada_runtime.log_archive import LogArchive
+from armada_runtime.packaging import executable_name
 from armada_runtime.settings import DEV_AUTH_ISSUER, DEV_SERVER_URL, load_settings
 from armada_runtime.theme import ThemeFile
 
@@ -63,4 +69,18 @@ def build_ipc() -> Ipc:
         ),
         sessions=SessionService(sessions),
         theme_file=ThemeFile(Environment.theme_path()),
+        logs=LogsIpc(build_log_archive(), choose_save_path, executable_name()),
+    )
+
+
+def build_log_archive() -> LogArchive:
+    return LogArchive(
+        Environment.log_path().parent,
+        manifest={
+            "application": executable_name(),
+            "version": version("backend"),
+            "development": str(Environment.is_dev),
+            "os": platform.platform(),
+            "python": platform.python_version(),
+        },
     )
