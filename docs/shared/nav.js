@@ -14,7 +14,10 @@ const SECTIONS = [
   },
   {
     title: "Desktop application",
-    links: [{ href: "desktop.html", text: "Overview" }],
+    links: [
+      { href: "desktop.html", text: "Overview" },
+      { href: "desktop-logging.html", text: "Logging" },
+    ],
   },
   {
     title: "Web application",

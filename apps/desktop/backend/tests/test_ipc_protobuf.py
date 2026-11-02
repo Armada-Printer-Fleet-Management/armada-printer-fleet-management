@@ -20,6 +20,8 @@ from armada_domains.print_preparation.service import SlicerConfigurationService
 from armada_domains.queue.service import PrinterQueueService
 from armada_ipc import Ipc
 from armada_ipc._base import PROTO_CALL_MARKER, PROTO_RESPONSE_MARKER, IpcModule
+from armada_ipc.logs import LogsIpc
+from armada_runtime.log_archive import LogArchive
 from armada_runtime.theme import ThemeFile
 
 type Method = Callable[..., object]
@@ -86,6 +88,7 @@ EXPOSED_METHODS, EXPOSED_OBJECTS = exposed(
         slicer_configuration=create_autospec(SlicerConfigurationService, instance=True),
         sessions=create_autospec(SessionService, instance=True),
         theme_file=create_autospec(ThemeFile, instance=True),
+        logs=LogsIpc(create_autospec(LogArchive, instance=True), lambda _: None, "test"),
     )
 )
 SWEPT_METHODS = swept_methods()
