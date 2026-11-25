@@ -85,7 +85,7 @@ function DiagnosticsCard() {
             type="button"
             onClick={() => void handleExport()}
             disabled={busy}
-            className={`${buttonBase} bg-primary text-primary-foreground hover:bg-primary/90`}
+            className={`${buttonBase} bg-primary text-primary-foreground hover:bg-primary-hover`}
           >
             {state.status === 'busy' && state.action === 'export'
               ? 'Exporting…'
@@ -95,7 +95,7 @@ function DiagnosticsCard() {
             type="button"
             onClick={() => void handleTestLog()}
             disabled={busy}
-            className={`${buttonBase} border border-border bg-background text-foreground hover:bg-foreground/5`}
+            className={`${buttonBase} border border-border bg-background text-foreground hover:bg-secondary-hover`}
           >
             Write test log entry
           </button>

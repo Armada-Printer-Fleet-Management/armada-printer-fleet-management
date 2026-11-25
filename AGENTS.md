@@ -485,6 +485,7 @@ that a component's loading skeletons still match it, due on every UI change.
 | Slicer tests                   | `pnpm --dir packages/slicer test`                                    |
 | UI kit tests                   | `pnpm --dir packages/ui-kit test`                                    |
 | Web tests                      | `pnpm --dir apps/web exec vitest run`                                |
+| Browser (Playwright) tests     | `pnpm --dir packages/ui-tests test:browser` (ui-kit), `pnpm --dir apps/web test:browser` (web); once per machine: `pnpm --dir packages/ui-tests exec playwright install chromium` |
 | Regenerate the test G-code     | `pnpm --dir packages/slicer generate:test-gcode` (dev stack up)      |
 | Read a decision               | Atlassian MCP server, configured in `.mcp.json`                       |
 | Desktop Python deps           | `uv sync --project apps/desktop/backend`                              |

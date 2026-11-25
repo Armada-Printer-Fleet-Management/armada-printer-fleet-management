@@ -17,8 +17,10 @@ if [ -f apps/web/package.json ]; then
       skip_unchanged "web: slicer gen" apps/web
     fi
     require "web: tsc" pnpm pnpm --dir apps/web exec tsc --noEmit
-    require "web: eslint" pnpm pnpm --dir apps/web exec eslint src vite.config.ts --max-warnings=0
+    require "web: eslint" pnpm pnpm --dir apps/web exec eslint src e2e vite.config.ts playwright.config.ts --max-warnings=0
     require_exhaustive "web: vitest" pnpm pnpm --dir apps/web exec vitest run
+    # Needs Chromium (playwright install chromium) and starts the web app's dev server.
+    require_exhaustive "web: playwright" pnpm pnpm --dir apps/web exec playwright test
   fi
 else
   NA+=("web")
