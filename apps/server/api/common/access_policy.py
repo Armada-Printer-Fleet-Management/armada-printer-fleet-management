@@ -30,6 +30,7 @@ class Decision(StrEnum):
 type Allowed = frozenset[Role] | None
 
 PUBLIC: Allowed = None
+ADMINS = frozenset({Role.ADMIN})
 STAFF = frozenset({Role.STAFF, Role.ADMIN})
 STUDENTS_AND_STAFF = STAFF | {Role.STUDENT}
 EVERY_ROLE = frozenset(Role)
@@ -59,6 +60,8 @@ ACCESS: Mapping[Endpoint, Allowed] = {
     Endpoint("POST", f"{API_PREFIX}/server.v1.PrinterService/ListPrinterTypes"): STUDENTS_AND_STAFF,
     rpc_service("PrinterQueueService"): STAFF,
     rpc_service("UserService"): STAFF,
+    # Staff could otherwise make themselves or anyone else an admin.
+    Endpoint("POST", f"{API_PREFIX}/server.v1.UserService/TransitionUserRole"): ADMINS,
     # Students slice their own prints; the server decides what they may slice with.
     rpc_service("SlicerConfigurationService"): STUDENTS_AND_STAFF,
     Endpoint("GET", f"{API_PREFIX}{FILES_PATH}/{{file_id}}"): STUDENTS_AND_STAFF,
