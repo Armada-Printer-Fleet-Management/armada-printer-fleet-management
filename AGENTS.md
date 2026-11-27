@@ -446,7 +446,8 @@ most here:
 
 Colours come from the theme's semantic tokens, never literal values: each deployment swaps the
 theme, so a hardcoded colour breaks someone else's brand. **Before writing UI, read
-`packages/ui-kit/AGENTS.md`**: the theme's tokens, and the WCAG checks every push runs.
+`packages/ui-kit/AGENTS.md`**: the theme's tokens, the WCAG checks every push runs, and the check
+that a component's loading skeletons still match it, due on every UI change.
 
 ---
 

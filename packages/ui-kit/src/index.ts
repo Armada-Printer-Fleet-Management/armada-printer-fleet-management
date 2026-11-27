@@ -7,6 +7,7 @@ export {
   CardTitle,
 } from './components/card';
 export { AboutBox, type AboutLegalDocument } from './components/about-box';
+export { Badge, type BadgeProps, BadgeTone } from './components/badge';
 export {
   Collapsible,
   CollapsibleContent,
@@ -49,10 +50,39 @@ export {
   SignInDialog,
   type SignInDialogProps,
 } from './components/sign-in-dialog';
+export { Pagination, type PaginationProps } from './components/pagination';
+export {
+  pageWindow,
+  type PageWindow,
+  type PageWindowInput,
+} from './lib/pagination';
+export {
+  Skeleton,
+  SkeletonText,
+  TableSkeleton,
+  TableSkeletonRows,
+  type SkeletonTextProps,
+  type TableSkeletonProps,
+  type TableSkeletonRowsProps,
+} from './components/skeleton';
 export {
   ThemeSwitcher,
   type ThemeSwitcherProps,
 } from './components/theme-switcher';
+export {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  type TableCellProps,
+  type TableProps,
+  type TableRowProps,
+} from './components/table';
+export { TableColumnHeader, useTableColumns } from './components/table-columns';
+export { type TableColumn, type TableColumnSizing } from './lib/table-columns';
 export { Tooltip, type TooltipProps } from './components/tooltip';
 export {
   isThemePreference,

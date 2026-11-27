@@ -69,9 +69,11 @@ pywebview frontends and must not import from `apps/`, `plugins/`, or `packages/a
    conventions to reuse.
 3. Implement the component in `src/components/`, preserving native props, refs, semantic
    styling, accessibility, and static Tailwind classes.
-4. Export it from `src/index.ts`. Keep examples in the consuming app when they demonstrate a
+4. Check every skeleton associated with the component has not drifted from it, as _Loading
+   skeletons_ in `packages/ui-kit/AGENTS.md` describes.
+5. Export it from `src/index.ts`. Keep examples in the consuming app when they demonstrate a
    new usage pattern.
-5. Run the targeted UI-kit typecheck: `pnpm --filter @armada/ui-kit typecheck`. If behavior or
+6. Run the targeted UI-kit typecheck: `pnpm --filter @armada/ui-kit typecheck`. If behavior or
    styling integration changed, also run the relevant existing app check or test and ensure
    both app stylesheets still include the shared CSS and source paths.
 
