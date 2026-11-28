@@ -145,18 +145,18 @@
             </thead>
             <tbody>
               <tr>
-                <td><code>admin</code></td>
-                <td><code>123456</code></td>
+                <td><code>admin@example.com</code></td>
+                <td><code>Ab123456</code></td>
                 <td>admin</td>
               </tr>
               <tr>
-                <td><code>staff</code></td>
-                <td><code>123456</code></td>
+                <td><code>staff@example.com</code></td>
+                <td><code>Ab123456</code></td>
                 <td>staff</td>
               </tr>
               <tr>
-                <td><code>student</code></td>
-                <td><code>123456</code></td>
+                <td><code>student@example.com</code></td>
+                <td><code>Ab123456</code></td>
                 <td>student</td>
               </tr>
             </tbody>
@@ -167,7 +167,9 @@
           Sign in at <code>http://localhost:5174/auth</code>, the web app's own
           address, from the web app or Bruno. The password is
           <code>DEV_USER_PASSWORD</code> in <code>config/compose.dev.env</code>;
-          if you change it there, the next new user gets the new one.
+          if you change it there, the next new user gets the new one. Every
+          password, these included, needs 8 characters with an upper case
+          letter, a lower case letter and a digit.
         </p>
 
         <div class="callout">

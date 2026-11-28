@@ -34,7 +34,7 @@ class DevUserPasswordTests(unittest.TestCase):
             compose_run.prepare_env("deploy", ":80", "ops@example.com")
         )
 
-        self.assertEqual(dev.get("DEV_USER_PASSWORD"), "123456")
+        self.assertEqual(dev.get("DEV_USER_PASSWORD"), "Ab123456")
         self.assertNotIn("DEV_USER_PASSWORD", deploy)
 
 
