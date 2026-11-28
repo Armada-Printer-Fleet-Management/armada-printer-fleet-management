@@ -45,8 +45,10 @@ services:
       KC_HEALTH_ENABLED: 'true'
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:?}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?}
-      # Read by the realm import, which sets it as the armada-server client's secret.
+      # Read by the realm import, which sets them as the armada-server and armada-realm-migrate
+      # clients' secrets.
       KEYCLOAK_SERVICE_ACCOUNT_SECRET: ${KEYCLOAK_SERVICE_ACCOUNT_SECRET:?}
+      KEYCLOAK_REALM_MIGRATE_SECRET: ${KEYCLOAK_REALM_MIGRATE_SECRET:?}
     ports:
       - 127.0.0.1::8080
     volumes:

@@ -20,8 +20,10 @@ implementations in `plugins/`, never here.
 | `api/infrastructure/sql_repository.py` | Base for a domain's SQL repository adapter: a transaction, with database failures as `Unavailable` |
 | `api/infrastructure/enum_ids.py` | The UUID the database stores for each enum member. Never change or reuse one |
 | `api/infrastructure/dev_data.py` | The one set of development data: the in-memory repositories start with it when `DEV_DATA` is set (the dev stack, `dev_run.py` and the integration tests; never a deployment, which gets the stub printers idle and holding no job; every stack gets the stub queue), tests use its IDs, `dev_seed.py` writes it |
-| `migrations/`, `alembic.ini` | Alembic migrations. Foreign keys only inside a domain; enum columns are `uuid` from `enum_ids.py`. `alembic.ini` holds no connection details |
-| `migrate.py`           | The deploy stack's migration entry point, run by its `migrate` service: `alembic upgrade head`, unless the database is ahead of this image |
+| `migrations/`          | Every migration, grouped by what it changes and then by implementation: `database/postgres/` and `identity_provider/keycloak/` |
+| `migrations/database/postgres/`, `alembic.ini` | Alembic migrations, and the database step `migrate.py` runs. Foreign keys only inside a domain; enum columns are `uuid` from `enum_ids.py`. `alembic.ini` holds no connection details |
+| `migrations/migrate.py` | The deploy stack's migration entry point, run by its `migrate` service as `python -m migrations.migrate`: `alembic upgrade head`, unless the database is ahead of this image, then the deployment's identity provider migrations |
+| `migrations/identity_provider/` | Identity provider migrations: the provider-neutral runner, and a folder per provider such as `keycloak/`. See _Identity provider migrations_ below |
 | `dev_seed.py`          | Writes `dev_data.py` into the development database, run by the dev stack's `migrate` service. Never run by a deployment |
 | `tests/`, `e2e/`       | The server's tests. `tests/AGENTS.md` holds their layout and rules; `e2e/README.md` has the end-to-end setup |
 | `api/plugins.py`       | Builds the plugins each deployment chose in config, such as `FILE_STORE_BACKEND`, from the settings in `api/infrastructure/<domain>/` |
@@ -123,9 +125,12 @@ plugin or its port, and import-linter enforces it.
 
 - The dev stack's `migrate` service runs `alembic upgrade head` and then `dev_seed.py` before the
   server starts, so a fresh stack comes up migrated and seeded.
+- Migrations live in `migrations/database/postgres/versions/`. Postgres is the only database, so
+  `migrations/migrate.py` runs `migrations/database/postgres` directly, with no setting to choose
+  one.
 - Number each new revision one past the latest (`--rev-id 0002`), so files sort in apply order.
-- Deployments run `migrate.py` from the new image before the server starts. A database at a
-  revision the image does not know is left as it is, because the version after a rollback or
+- Deployments run `migrations/migrate.py` from the new image before the server starts. A database
+  at a revision the image does not know is left as it is, because the version after a rollback or
   revert runs against the newer schema rather than downgrading it. So a migration should be
   additive: new tables, nullable or defaulted columns. Drop or rename in a later release, once no
   deployed code reads the old shape.
@@ -155,6 +160,53 @@ Naming, checked against every migration by `tests/unit/test_column_names.py`:
   row has that lifecycle.
 
 Picture: `docs/database-schema.html`.
+
+## Identity provider migrations
+
+An identity provider keeps configuration the database migrations cannot reach, such as Keycloak's
+realm. Its changes are migrations under `migrations/identity_provider/<provider>/`.
+
+- **Provider-neutral code:** `migrations/identity_provider/runner.py` holds the runner, which
+  orders the files, applies them and records each one, and the `RevisionStore` protocol.
+- **One folder per provider:** each `<provider>/` holds a `RevisionStore` that records the
+  revision inside the provider itself, its settings, an entry point, and `versions/`.
+- Code under `migrations/` goes in named modules. Every `__init__.py` there stays empty.
+- `migrations/migrate.py` runs, after Alembic, the entry `IDENTITY_PROVIDER_MIGRATIONS` gives the
+  deployment's `IDENTITY_BACKEND`. A backend with no entry has nothing to migrate.
+
+Rules for every provider's migrations:
+
+- A migration is `versions/NNNN_<slug>.py`, numbered one past the latest in its folder. It
+  declares `revision = "NNNN"` and `async def upgrade(client) -> None`, where `client` is the
+  provider's own admin client. There is no downgrade.
+- **Every upgrade must be safe to run twice.** The revision is recorded only after an upgrade
+  finishes, so one that fails part way runs again from the start.
+- A provider with no recorded revision is at the baseline, `0000`. One ahead of the image is
+  left as it is, as with the database.
+- Additive first, as for the database. A migration the previous version's code cannot run
+  against declares `non_additive = True` at module level, exactly so, and `release.sh` counts it
+  into `SCHEMA_EPOCH`.
+
+To add a provider: give its folder a `RevisionStore`, settings, `main()` and `versions/`, then add
+`main()` to `IDENTITY_PROVIDER_MIGRATIONS` under its backend name.
+
+### Keycloak
+
+- **Never edit `infra/deploy/armada-realm.json`.** Keycloak imports it only when the realm does
+  not exist yet, so it is a frozen baseline. Every realm change, however small, is a migration in
+  `migrations/identity_provider/keycloak/versions/`, and every install imports the baseline and
+  then runs them all.
+- `upgrade` is handed a `KeycloakAdminClient`, signed in to the realm, and calls its Admin REST
+  API through `keycloak.request(method, path, json)`.
+- Change realm attributes only through `set_realm_attributes()`, from
+  `migrations.identity_provider.keycloak.realm`. A realm update that names
+  `attributes` replaces them all, which would also erase the recorded revision.
+- The realm records its revision in its own `armadaRealmRevision` attribute.
+- Migrations run as the `armada-realm-migrate` client (`IDENTITY_REALM_MIGRATE_SECRET`), which may
+  manage the realm and its clients. The server's own `armada-server` account stays limited to
+  users. If a migration needs more, that is a new grant in the baseline, so raise it before
+  writing it.
+- Run them by hand with `uv run python -m migrations.identity_provider.keycloak`.
 
 ## Images
 

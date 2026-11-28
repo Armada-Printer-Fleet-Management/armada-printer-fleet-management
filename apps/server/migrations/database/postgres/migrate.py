@@ -1,4 +1,4 @@
-"""Brings the database up to this image's newest migration, for the deploy stack's migrate service.
+"""Postgres's migrations: Alembic's script directory (env.py, versions/), named by alembic.ini.
 
 A database at a revision this image does not know was migrated by a newer version. It is left as
 it is rather than failing, because armada's schema epoch has already decided whether this version
@@ -17,7 +17,7 @@ from sqlalchemy import create_engine
 
 from api.common.settings import database_url
 
-ALEMBIC_INI = Path(__file__).parent / "alembic.ini"
+ALEMBIC_INI = Path(__file__).parents[3] / "alembic.ini"
 
 
 def unknown_revisions(config: Config) -> list[str]:
@@ -49,7 +49,3 @@ def main() -> None:
         )
         return
     command.upgrade(config, "head")
-
-
-if __name__ == "__main__":
-    main()

@@ -58,12 +58,14 @@ GENERATED: dict[str, Callable[[], str]] = {
     "KEYCLOAK_DB_PASSWORD": lambda: secrets.token_hex(16),
     "KEYCLOAK_ADMIN_PASSWORD": lambda: secrets.token_hex(16),
     "KEYCLOAK_SERVICE_ACCOUNT_SECRET": lambda: secrets.token_hex(32),
+    "KEYCLOAK_REALM_MIGRATE_SECRET": lambda: secrets.token_hex(32),
 }
 DEFAULTS = {"GARAGE_DEFAULT_BUCKET": "armada", "KEYCLOAK_ADMIN_USERNAME": "admin"}
 DEPLOY_DEFAULTS = {"GHCR_OWNER": "local", "VERSION": "dev"}
 # The password of the dev stack's admin, staff and student users. Simple on purpose: those users
-# exist only in the development stack, bound to localhost, to make signing in quick.
-DEV_DEFAULTS = {"DEV_USER_PASSWORD": "123456"}
+# exist only in the development stack, bound to localhost, to make signing in quick. It still has to
+# meet the realm's password policy (realm migration 0001).
+DEV_DEFAULTS = {"DEV_USER_PASSWORD": "Ab123456"}
 
 
 def resolve(tool: str) -> str:

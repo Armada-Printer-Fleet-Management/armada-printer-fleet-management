@@ -9,7 +9,6 @@ on:
     paths:
       - infra/deploy/**
       - apps/server/deploy.Dockerfile
-      - apps/server/migrate.py
       - apps/server/migrations/**
       - apps/web/deploy.Dockerfile
       - scripts/compose_run.py
@@ -99,7 +98,7 @@ jobs:
           docker push --quiet "$IMAGES/armada-release-preview:$NO_IMAGES"
 
           # Revisions are named by their number, so the newest file names the head.
-          head=$(basename "$(ls apps/server/migrations/versions/[0-9]*.py | sort | tail -n 1)" | cut -d _ -f 1)
+          head=$(basename "$(ls apps/server/migrations/database/postgres/versions/[0-9]*.py | sort | tail -n 1)" | cut -d _ -f 1)
           echo "MIGRATION_HEAD=$head" >> "$GITHUB_ENV"
 
           # This build's newest migration raises, so updating to it must return to the previous
@@ -110,7 +109,7 @@ jobs:
           USER root
           RUN printf '%s\n' 'revision = "9999"' 'down_revision = "$head"' 'branch_labels = None' \
                 'depends_on = None' 'def upgrade() -> None:' '    raise RuntimeError("deploy test")' \
-                'def downgrade() -> None:' '    pass' > migrations/versions/9999_fail.py
+                'def downgrade() -> None:' '    pass' > migrations/database/postgres/versions/9999_fail.py
           USER armada
           EOF
           publish_preview "$MIGRATE_FAIL"
@@ -118,9 +117,9 @@ jobs:
 
           # The same images, but its release files count one non-additive migration, so machines
           # that run it must refuse to move back to the builds above.
-          printf 'non_additive = True\n' > apps/server/migrations/versions/9998_deploy_test.py
+          printf 'non_additive = True\n' > apps/server/migrations/database/postgres/versions/9998_deploy_test.py
           publish_preview "$NON_ADDITIVE"
-          rm apps/server/migrations/versions/9998_deploy_test.py
+          rm apps/server/migrations/database/postgres/versions/9998_deploy_test.py
 
           # One additive migration past head, so rolling back from it leaves the database at a
           # revision the older build does not know.
@@ -130,7 +129,7 @@ jobs:
           RUN printf '%s\n' 'import sqlalchemy as sa' 'from alembic import op' 'revision = "9997"' \
                 'down_revision = "$head"' 'branch_labels = None' 'depends_on = None' \
                 'def upgrade() -> None:' '    op.create_table("deploy_test", sa.Column("id", sa.Uuid(), primary_key=True))' \
-                'def downgrade() -> None:' '    op.drop_table("deploy_test")' > migrations/versions/9997_additive.py
+                'def downgrade() -> None:' '    op.drop_table("deploy_test")' > migrations/database/postgres/versions/9997_additive.py
           USER armada
           EOF
           publish_preview "$ADDITIVE"
@@ -142,7 +141,7 @@ jobs:
           USER root
           RUN printf '%s\n' 'import time' 'revision = "9996"' 'down_revision = "$head"' \
                 'branch_labels = None' 'depends_on = None' 'def upgrade() -> None:' '    time.sleep(120)' \
-                'def downgrade() -> None:' '    pass' > migrations/versions/9996_slow.py
+                'def downgrade() -> None:' '    pass' > migrations/database/postgres/versions/9996_slow.py
           USER armada
           EOF
           publish_preview "$SLOW_MIGRATION"

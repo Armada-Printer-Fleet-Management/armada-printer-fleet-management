@@ -47,6 +47,16 @@
             "directAccessGrantsEnabled": false
         },
         {
+            "clientId": "armada-realm-migrate",
+            "publicClient": false,
+            "clientAuthenticatorType": "client-secret",
+            "secret": "${KEYCLOAK_REALM_MIGRATE_SECRET}",
+            "serviceAccountsEnabled": true,
+            "standardFlowEnabled": false,
+            "implicitFlowEnabled": false,
+            "directAccessGrantsEnabled": false
+        },
+        {
             "clientId": "armada-desktop",
             "publicClient": true,
             "standardFlowEnabled": true,
@@ -77,6 +87,14 @@
             "serviceAccountClientId": "armada-server",
             "clientRoles": {
                 "realm-management": ["manage-users", "view-users", "view-realm"]
+            }
+        },
+        {
+            "username": "service-account-armada-realm-migrate",
+            "enabled": true,
+            "serviceAccountClientId": "armada-realm-migrate",
+            "clientRoles": {
+                "realm-management": ["manage-realm", "view-realm", "manage-clients", "view-clients"]
             }
         }
     ]

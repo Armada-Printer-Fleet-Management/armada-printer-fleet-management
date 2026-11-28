@@ -44,15 +44,18 @@ builds its URLs and token issuer from the address it is reached on, so going thr
   and `KEYCLOAK_ADMIN_PASSWORD` from `config/compose.dev.env`. This is the `master` realm, for
   operating Keycloak itself; switch to the `armada` realm with the dropdown at the top left.
 - **Users:** `keycloak-dev-users` runs `keycloak-dev-users.sh` once Keycloak is ready and exits.
-  It creates `admin`, `staff` and `student` in the `armada` realm, each with its realm role and
-  `DEV_USER_PASSWORD` from `config/compose.dev.env`. Each has a fixed ID, the
+  It creates `admin@example.com`, `staff@example.com` and `student@example.com` in the `armada`
+  realm, each with its realm role and `DEV_USER_PASSWORD` from `config/compose.dev.env`, once
+  `migrate` has applied the realm's password policy. Each has a fixed ID, the
   `identity_provider_ref` of the matching user in `apps/server/api/infrastructure/dev_data.py`;
   change both together. A user that already exists with its ID is skipped, and one with any other
-  ID, from a Keycloak volume made before IDs were fixed, is deleted and re-created. It is part of
-  this stack only. Sign-in details: `docs/authentication.html#dev-users`.
-- **Realm:** `infra/deploy/armada-realm.json` is imported on Keycloak's first start, and skipped
-  once the `armada` realm exists. To load a changed file, delete only Keycloak's data and start
-  again:
+  ID or still named after its role, from an older Keycloak volume, is deleted and re-created. It
+  is part of this stack only. Sign-in details: `docs/authentication.html#dev-users`.
+- **Realm:** `infra/deploy/armada-realm.json` is the baseline imported on Keycloak's first start,
+  and skipped once the `armada` realm exists. Later changes are realm migrations, which `migrate`
+  applies on every start (`apps/server/AGENTS.md`). A Keycloak volume made before realm migrations
+  has no `armada-realm-migrate` client, so `migrate` fails on it. Delete only Keycloak's data
+  and start again:
 
   ```
   python scripts/compose_run.py dev down
