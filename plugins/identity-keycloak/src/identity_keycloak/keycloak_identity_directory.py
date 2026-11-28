@@ -7,7 +7,12 @@ from typing import Self, cast
 from urllib.parse import urlencode
 
 import httpx2
-from plugin_api.identity_directory import AccountExistsError, IdentityDirectoryError, NewAccount
+from plugin_api.identity_directory import (
+    AccountDetails,
+    AccountExistsError,
+    IdentityDirectoryError,
+    NewAccount,
+)
 
 from identity_keycloak.keycloak_admin_client import (
     Json,
@@ -176,6 +181,18 @@ class KeycloakIdentityDirectory:
         response = await self._request("DELETE", f"{_KEYCLOAK_USERS_URL}/{_segment(subject)}")
         if response.status_code not in (HTTPStatus.NO_CONTENT, HTTPStatus.NOT_FOUND):
             raise IdentityDirectoryError(f"Keycloak refused the deletion ({response.status_code})")
+
+    async def update_account(self, subject: str, details: AccountDetails) -> None:
+        # Keycloak changes only the fields an update sends, so the email and username are kept.
+        response = await self._request(
+            "PUT",
+            f"{_KEYCLOAK_USERS_URL}/{_segment(subject)}",
+            {"firstName": details.first_name, "lastName": details.last_name},
+        )
+        if response.status_code != HTTPStatus.NO_CONTENT:
+            raise IdentityDirectoryError(
+                f"Keycloak refused to update the account ({response.status_code})"
+            )
 
     async def _update_enabled(self, subject: str, enabled: bool) -> httpx2.Response:
         # Keycloak changes only the fields an update sends, so the rest of the account is kept.

@@ -84,10 +84,39 @@ async def test_enabling_an_account_that_does_not_exist_is_unavailable() -> None:
         )
 
 
+async def _update(
+    accounts: IdentityDirectoryAccounts, reference: str = "identity-provider-ref"
+) -> None:
+    await accounts.update(reference, "New", "Name")
+
+
+async def test_update_changes_the_accounts_names_and_keeps_its_email() -> None:
+    directory = MemoryIdentityDirectory()
+
+    async def use(accounts: IdentityDirectoryAccounts) -> str:
+        reference = await _create(accounts)
+        await _update(accounts, reference)
+        return reference
+
+    reference = await use_accounts(directory, use)
+
+    account = directory.accounts[reference]
+    assert (account.email, account.first_name, account.last_name) == (
+        "person@example.com",
+        "New",
+        "Name",
+    )
+
+
+async def test_updating_an_account_that_does_not_exist_is_unavailable() -> None:
+    with pytest.raises(Unavailable, match="identity provider"):
+        await use_accounts(MemoryIdentityDirectory(), _update)
+
+
 @pytest.mark.parametrize(
     "use",
-    [_create, _delete, _disable, _health_check],
-    ids=["create", "delete", "disable", "health_check"],
+    [_create, _delete, _disable, _update, _health_check],
+    ids=["create", "delete", "disable", "update", "health_check"],
 )
 async def test_an_unreachable_directory_is_unavailable(use: Use[object]) -> None:
     directory = MemoryIdentityDirectory()

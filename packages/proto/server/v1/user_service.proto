@@ -87,8 +87,6 @@ message UpdateUserRequest {
   optional string first_name = 2;
   // New family name. Unset leaves it unchanged.
   optional string last_name = 3;
-  // New email address. Unset leaves it unchanged.
-  optional string email = 4;
 }
 
 // The user after the change.
