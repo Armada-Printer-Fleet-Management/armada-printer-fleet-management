@@ -21,6 +21,11 @@ class IdentityAccounts(Protocol):
         when there is no such account."""
         ...
 
+    async def update(self, identity_provider_ref: str, first_name: str, last_name: str) -> None:
+        """Gives the account these names and keeps its email. Raises Unavailable if the identity
+        provider cannot, including when there is no such account."""
+        ...
+
     async def set_role(
         self, identity_provider_ref: str, role: UserRole, previous_role: UserRole
     ) -> None:

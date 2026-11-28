@@ -322,6 +322,51 @@ async def test_a_failed_save_puts_the_accounts_role_back(
     assert directory.accounts[user.identity_provider_ref].role == "student"
 
 
+# Updating a user's details
+
+
+async def test_update_details_changes_the_user_and_the_account(
+    service: UserService, directory: MemoryIdentityDirectory
+) -> None:
+    user = await create(service)
+
+    updated = await service.update_details(user.id, "New", None)
+
+    assert (updated.email, updated.first_name, updated.last_name) == (user.email, "New", "Last")
+    assert await service.user(user.id) == updated
+    account = directory.accounts[user.identity_provider_ref]
+    assert (account.email, account.first_name, account.last_name) == (user.email, "New", "Last")
+
+
+async def test_an_unreachable_directory_leaves_the_details_unchanged(
+    service: UserService, directory: MemoryIdentityDirectory
+) -> None:
+    user = await create(service)
+    directory.healthy = False
+
+    with pytest.raises(Unavailable, match="identity provider"):
+        await service.update_details(user.id, "New", None)
+
+    assert await service.user(user.id) == user
+
+
+async def test_a_failed_save_puts_the_accounts_names_back(
+    directory: MemoryIdentityDirectory,
+) -> None:
+    repository = _SwitchableSave()
+    async with IdentityDirectoryAccounts(lambda: directory) as accounts:
+        service = UserService(repository, accounts, clock=lambda: NOW)
+        user = await create(service)
+        repository.fail = True
+
+        with pytest.raises(Unavailable, match="database"):
+            await service.update_details(user.id, "New", "Name")
+
+        assert await service.user(user.id) == user
+    account = directory.accounts[user.identity_provider_ref]
+    assert (account.first_name, account.last_name) == (user.first_name, user.last_name)
+
+
 # Listing users
 
 

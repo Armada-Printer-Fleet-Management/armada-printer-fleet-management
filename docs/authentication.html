@@ -112,6 +112,15 @@
           the person cannot sign in until one is set in Keycloak.
         </p>
 
+        <h2 id="updating-users">Changing a user's details</h2>
+        <p>
+          A user's first and last name are held in both Keycloak and the server's
+          database, so the server changes them together. Keycloak goes first; if the
+          user then cannot be saved, the account gets its old names back, so the two
+          never disagree for long. A user's email, which is also their sign-in name,
+          cannot be changed.
+        </p>
+
         <h2 id="suspending-users">Suspending and deleting a user</h2>
         <p>
           Keycloak, not the database, decides who can sign in, so the server keeps the

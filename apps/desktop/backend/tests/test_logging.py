@@ -141,6 +141,10 @@ def test_packaged_logs_go_to_app_data(monkeypatch: pytest.MonkeyPatch, tmp_path:
 
 def test_dev_logs_are_gitignored(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(Environment, "is_dev", True)
+    # A git hook running this test sets these, and git would then treat the working directory
+    # below as the top of the repository, where the ignore rule never matches.
+    for name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
+        monkeypatch.delenv(name, raising=False)
 
     ignored = subprocess.run(
         ["git", "check-ignore", "--quiet", str(Environment.log_path())],
