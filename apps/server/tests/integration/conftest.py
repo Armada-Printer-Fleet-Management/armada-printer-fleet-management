@@ -17,6 +17,7 @@ from api.common.settings import database_url
 from api.infrastructure.postgres_database import PostgresDatabase
 from api.main import production_parts
 from dev_seed import seed
+from migrations.identity_provider.keycloak import realm as keycloak_realm
 from tests.integration.utils.docker_stack import DockerStack
 from tests.integration.utils.file_store import empty_bucket
 from tests.postgres import truncate_tables
@@ -38,14 +39,16 @@ def docker_stack() -> Iterator[DockerStack]:
 # quietly pass without it.
 @pytest.fixture(scope="session", autouse=True)
 def stack_environment(docker_stack: DockerStack) -> dict[str, str]:
-    """Starts the dependencies once for the whole suite, migrated to head. Returns the environment
-    variables the server reads to use them."""
+    """Starts the dependencies once for the whole suite, with the database and Keycloak's realm
+    migrated to head, as a deployment's are. Returns the environment variables the server reads to
+    use them."""
     environment = docker_stack.start()
-    # The migrations read DB_*, so they are set only while the migrations run.
+    # The migrations read DB_* and IDENTITY_*, so they are set only while the migrations run.
     with pytest.MonkeyPatch.context() as monkeypatch:
         for name, value in environment.items():
             monkeypatch.setenv(name, value)
         command.upgrade(Config(ALEMBIC_INI), "head")
+        keycloak_realm.main()
     return environment
 
 

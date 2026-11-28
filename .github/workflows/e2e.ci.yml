@@ -44,7 +44,8 @@ jobs:
         run: |
           set -euo pipefail
           client_secret=$(openssl rand -hex 32)
-          user_password=$(openssl rand -hex 16)
+          # Hex has no upper case letter, which the realm's password policy requires.
+          user_password="Aa1$(openssl rand -hex 16)"
           echo "::add-mask::$client_secret"
           echo "::add-mask::$user_password"
           { echo "E2E_AUTH_CLIENT_SECRET=$client_secret"
@@ -91,8 +92,8 @@ jobs:
           E2E_SERVER_URL: http://localhost
           E2E_AUTH_ISSUER: ${{ env.ISSUER }}
           E2E_AUTH_CLIENT_ID: armada-e2e
-          E2E_STUDENT_USERNAME: student
-          E2E_STAFF_USERNAME: staff
+          E2E_STUDENT_USERNAME: student@example.com
+          E2E_STAFF_USERNAME: staff@example.com
         run: |
           export E2E_STUDENT_PASSWORD="$E2E_USER_PASSWORD" E2E_STAFF_PASSWORD="$E2E_USER_PASSWORD"
           uv run pytest e2e -q --junitxml=e2e-results.xml

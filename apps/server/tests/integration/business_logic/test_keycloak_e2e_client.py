@@ -1,5 +1,5 @@
-"""e2e/keycloak-e2e-client.sh against the stack's Keycloak, which imports the shipped realm: the
-client it creates is the one the e2e suite signs in through."""
+"""e2e/keycloak-e2e-client.sh against the stack's Keycloak, which imports the shipped realm and
+applies its migrations: the client it creates is the one the e2e suite signs in through."""
 
 import base64
 import json
@@ -16,7 +16,7 @@ APP = Path(__file__).parents[3]
 CLIENT_SCRIPT = APP / "e2e" / "keycloak-e2e-client.sh"
 USERS_SCRIPT = APP.parents[1] / "infra" / "dev" / "keycloak-dev-users.sh"
 CLIENT_ID = "armada-e2e"
-USERNAME = "student"
+USERNAME = "student@example.com"
 
 
 @dataclass(frozen=True)
@@ -38,7 +38,8 @@ def provisioned(docker_stack: DockerStack) -> Provisioned:
     does."""
     admin_username, admin_password = docker_stack.identity_provider_admin()
     client_secret = secrets.token_hex(32)
-    user_password = secrets.token_hex(16)
+    # Hex has no upper case letter, which the realm's password policy requires.
+    user_password = "Aa1" + secrets.token_hex(16)
     environment = {
         "KEYCLOAK_ADMIN_USERNAME": admin_username,
         "KEYCLOAK_ADMIN_PASSWORD": admin_password,
