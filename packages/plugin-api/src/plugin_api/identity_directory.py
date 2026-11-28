@@ -17,6 +17,15 @@ class NewAccount:
     role: str
 
 
+@dataclass(frozen=True)
+class AccountDetails:
+    """The details of an existing account that its user's record keeps in step."""
+
+    email: str
+    first_name: str
+    last_name: str
+
+
 class IdentityDirectory(Protocol):
     """
     A protocol for an identity directory: the system that holds the accounts people sign in with.
@@ -73,6 +82,17 @@ class IdentityDirectory(Protocol):
         that does not exist succeeds.
 
         Raises IdentityDirectoryError if there is an error with the directory itself.
+        """
+        ...
+
+    async def update_account(self, subject: str, details: AccountDetails) -> None:
+        """
+        Give the account with this subject these details. Its sign-in name becomes the email, as
+        it is for an account create_account makes.
+
+        Raises AccountExistsError if another account has this email.
+        Raises IdentityDirectoryError if there is no such account, or if there is an error with
+        the directory itself.
         """
         ...
 

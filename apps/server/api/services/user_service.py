@@ -26,10 +26,6 @@ from api.domains.auth.service import UserService
 from api.services.domain_errors import domain_errors_as_connect, request_id
 
 
-def _not_implemented() -> ConnectError:
-    return ConnectError(Code.UNIMPLEMENTED, "This procedure is not implemented yet")
-
-
 class UserServiceImplementation:
     """The Connect handler for server.v1.UserService."""
 
@@ -85,7 +81,15 @@ class UserServiceImplementation:
         ctx: RequestContext[UpdateUserRequest, UpdateUserResponse],
         /,
     ) -> UpdateUserResponse:
-        raise _not_implemented()
+        user_id = request_id(UserId, request.user_id)
+        email = request.email if request.HasField("email") else None
+        first_name = request.first_name if request.HasField("first_name") else None
+        last_name = request.last_name if request.HasField("last_name") else None
+        if email is None and first_name is None and last_name is None:
+            raise ConnectError(Code.INVALID_ARGUMENT, "first_name, last_name or email must be set")
+        with domain_errors_as_connect():
+            user = await self._users.update_details(user_id, email, first_name, last_name)
+        return UpdateUserResponse(user=self._mapper.to_proto(user))
 
     async def transition_user_status(
         self,

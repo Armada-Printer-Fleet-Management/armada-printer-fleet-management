@@ -7,6 +7,7 @@ import structlog
 from core_domain.auth import UserRole
 from core_domain.ddd import AlreadyExists, Unavailable
 from plugin_api.identity_directory import (
+    AccountDetails,
     AccountExistsError,
     IdentityDirectory,
     IdentityDirectoryError,
@@ -104,6 +105,24 @@ class IdentityDirectoryAccounts:
             logger.warning(
                 "identity provider account access not changed",
                 action=action,
+                identity_provider_ref=identity_provider_ref,
+                exc_info=True,
+            )
+            raise
+
+    async def update(
+        self, identity_provider_ref: str, email: str, first_name: str, last_name: str
+    ) -> None:
+        try:
+            with _directory_errors():
+                await self._identity_directory().update_account(
+                    identity_provider_ref, AccountDetails(email, first_name, last_name)
+                )
+        except Unavailable:
+            # Logged here, because a caller restoring an account after another failure reports
+            # that failure instead.
+            logger.warning(
+                "identity provider account not updated",
                 identity_provider_ref=identity_provider_ref,
                 exc_info=True,
             )

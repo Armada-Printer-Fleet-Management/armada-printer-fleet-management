@@ -65,6 +65,41 @@ class UserService(Service[UserRepository]):
                     await self._set_access(*restore)
             raise
 
+    async def update_details(
+        self,
+        user_id: UserId,
+        email: str | None,
+        first_name: str | None,
+        last_name: str | None,
+    ) -> User:
+        """Changes the given details, and the account's to match. The rule runs first, so a
+        refused change never reaches the identity provider. If the user then cannot be saved, such
+        as for an email another user has, the account goes back to how it was."""
+        now = self._clock()
+        # The account and its details before the change, once it was asked to change.
+        restore: tuple[str, str, str, str] | None = None
+
+        async def apply(user: User) -> None:
+            nonlocal restore
+            previous = (user.identity_provider_ref, user.email, user.first_name, user.last_name)
+            user.update_details(email, first_name, last_name, now)
+            # Recorded before the call, so a failure part way is still undone. Putting back details
+            # that never changed is harmless.
+            restore = previous
+            await self._accounts.update(
+                user.identity_provider_ref, user.email, user.first_name, user.last_name
+            )
+
+        try:
+            return await change_async(self._repository, user_id, apply)
+        except Exception:
+            if restore is not None:
+                # The original error is the one to report; a failed restore is logged by the
+                # adapter.
+                with suppress(Unavailable):
+                    await self._accounts.update(*restore)
+            raise
+
     async def change_role(
         self, user_id: UserId, role: UserRole, expires_at: datetime | None
     ) -> User:

@@ -320,3 +320,102 @@ def test_transition_user_role_reports_an_identity_provider_outage(fake_app: Fake
     assert body == {"code": "unavailable", "message": "identity provider is unavailable"}
     stored = post(client, f"{_USERS}/GetUser", {"userId": user["id"]})["user"]
     assert stored["role"] == "USER_ROLE_STUDENT"
+
+
+# UpdateUser
+
+
+def _update(client: TestClient, user_id: Json, fields: Json, expect: int = 200) -> Json:
+    return post(client, f"{_USERS}/UpdateUser", {"userId": user_id, **fields}, expect)
+
+
+def test_update_user_returns_and_stores_the_changed_user(fake_app: FakeApp) -> None:
+    directory = MemoryIdentityDirectory()
+    client = fake_app(fake_services(identity_directory=directory))
+    user = post(client, f"{_USERS}/CreateUser", _NEW_USER)["user"]
+
+    body = _update(client, user["id"], {"email": "Renamed@Example.com", "lastName": "Renamed"})
+
+    updated = body["user"]
+    assert (updated["email"], updated["firstName"], updated["lastName"]) == (
+        "renamed@example.com",
+        "New",
+        "Renamed",
+    )
+    assert post(client, f"{_USERS}/GetUser", {"userId": user["id"]})["user"] == updated
+    [account] = directory.accounts.values()
+    assert (account.email, account.first_name, account.last_name) == (
+        "renamed@example.com",
+        "New",
+        "Renamed",
+    )
+
+
+def test_update_user_requires_a_field_to_change(client: TestClient) -> None:
+    body = _update(client, id_json(STUB_STAFF_ID), {}, 400)
+
+    assert body == {
+        "code": "invalid_argument",
+        "message": "first_name, last_name or email must be set",
+    }
+
+
+@pytest.mark.parametrize("user_id", [None, {"value": "not-a-uuid"}], ids=["missing", "malformed"])
+def test_update_user_refuses_a_user_id_that_is_not_a_uuid(
+    client: TestClient, user_id: Json | None
+) -> None:
+    request_body: Json = (
+        {"firstName": "New"} if user_id is None else {"userId": user_id, "firstName": "New"}
+    )
+
+    body = post(client, f"{_USERS}/UpdateUser", request_body, 400)
+
+    assert body == {"code": "invalid_argument", "message": "user_id must be a UUID"}
+
+
+def test_update_user_reports_an_unknown_id(client: TestClient) -> None:
+    unknown = {"value": "00000000-0000-4000-8000-0000000000ff"}
+
+    body = _update(client, unknown, {"firstName": "New"}, 404)
+
+    assert body["code"] == "not_found"
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [{"firstName": "New", "lastName": "Person"}, {"email": "not-an-email"}],
+    ids=["no change", "malformed email"],
+)
+def test_update_user_reports_a_change_the_rules_refuse(fake_app: FakeApp, fields: Json) -> None:
+    directory = MemoryIdentityDirectory()
+    client = fake_app(fake_services(identity_directory=directory))
+    user = post(client, f"{_USERS}/CreateUser", _NEW_USER)["user"]
+
+    body = _update(client, user["id"], fields, 400)
+
+    assert body["code"] == "failed_precondition"
+    [account] = directory.accounts.values()
+    assert (account.email, account.first_name) == ("new.person@example.com", "New")
+
+
+def test_update_user_reports_an_email_another_account_has(client: TestClient) -> None:
+    first = post(client, f"{_USERS}/CreateUser", _NEW_USER)["user"]
+    second = post(client, f"{_USERS}/CreateUser", {**_NEW_USER, "email": "second@example.com"})[
+        "user"
+    ]
+
+    body = _update(client, second["id"], {"email": first["email"]}, 409)
+
+    assert body == {"code": "already_exists", "message": "A user with this email already exists"}
+
+
+def test_update_user_reports_an_identity_provider_outage(fake_app: FakeApp) -> None:
+    directory = MemoryIdentityDirectory()
+    client = fake_app(fake_services(identity_directory=directory))
+    user = post(client, f"{_USERS}/CreateUser", _NEW_USER)["user"]
+    directory.healthy = False
+
+    body = _update(client, user["id"], {"firstName": "Renamed"}, 503)
+
+    assert body == {"code": "unavailable", "message": "identity provider is unavailable"}
+    assert post(client, f"{_USERS}/GetUser", {"userId": user["id"]})["user"] == user

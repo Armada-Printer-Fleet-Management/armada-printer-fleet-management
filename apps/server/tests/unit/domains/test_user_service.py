@@ -304,6 +304,54 @@ async def test_a_failed_save_puts_the_accounts_role_back(
     assert directory.accounts[user.identity_provider_ref].role == "student"
 
 
+# Updating a user's details
+
+
+async def test_update_details_changes_the_user_and_the_account(
+    service: UserService, directory: MemoryIdentityDirectory
+) -> None:
+    user = await create(service)
+
+    updated = await service.update_details(user.id, "Renamed@Example.com", "New", None)
+
+    assert (updated.email, updated.first_name, updated.last_name) == (
+        "renamed@example.com",
+        "New",
+        "Last",
+    )
+    assert await service.user(user.id) == updated
+    account = directory.accounts[user.identity_provider_ref]
+    assert (account.email, account.first_name, account.last_name) == (
+        "renamed@example.com",
+        "New",
+        "Last",
+    )
+
+
+async def test_an_unreachable_directory_leaves_the_details_unchanged(
+    service: UserService, directory: MemoryIdentityDirectory
+) -> None:
+    user = await create(service)
+    directory.healthy = False
+
+    with pytest.raises(Unavailable, match="identity provider"):
+        await service.update_details(user.id, None, "New", None)
+
+    assert await service.user(user.id) == user
+
+
+async def test_an_email_only_the_database_holds_puts_the_account_back(
+    service: UserService, directory: MemoryIdentityDirectory
+) -> None:
+    user = await create(service)
+
+    with pytest.raises(AlreadyExists):
+        await service.update_details(user.id, SEEDED_EMAIL, None, None)
+
+    assert await service.user(user.id) == user
+    assert directory.accounts[user.identity_provider_ref].email == user.email
+
+
 # Listing users
 
 

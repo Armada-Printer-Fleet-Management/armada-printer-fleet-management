@@ -349,3 +349,88 @@ def test_change_role_refuses_an_expiry_for_any_other_role(role: UserRole) -> Non
         user.change_role(role, LATER, NOW)
 
     assert (user.role, user.expires_at) == (UserRole.GUEST, LATER)
+
+
+# Updating details
+
+
+@pytest.mark.parametrize(
+    ("change", "expected"),
+    [
+        ({"email": "new@example.com"}, ("new@example.com", "First", "Last")),
+        ({"first_name": "Renamed"}, ("user@example.com", "Renamed", "Last")),
+        ({"last_name": "Renamed"}, ("user@example.com", "First", "Renamed")),
+    ],
+    ids=["email", "first name", "last name"],
+)
+def test_update_details_changes_only_the_given_fields(
+    change: dict[str, str], expected: tuple[str, str, str]
+) -> None:
+    user = create()
+    details: dict[str, str | None] = {"email": None, "first_name": None, "last_name": None}
+
+    user.update_details(**{**details, **change}, now=LATER)
+
+    assert (user.email, user.first_name, user.last_name) == expected
+    assert user.updated_at == LATER
+
+
+def test_update_details_trims_and_lower_cases_the_email() -> None:
+    user = create()
+
+    user.update_details("  New@Example.COM ", None, None, LATER)
+
+    assert user.email == "new@example.com"
+
+
+@pytest.mark.parametrize(
+    ("email", "first_name", "last_name"),
+    [
+        (None, None, None),
+        ("user@example.com", "First", "Last"),
+        (" USER@example.com ", None, None),
+    ],
+    ids=["nothing given", "the same values", "the same email in other case"],
+)
+def test_update_details_refuses_a_change_to_nothing(
+    email: str | None, first_name: str | None, last_name: str | None
+) -> None:
+    user = create()
+
+    with pytest.raises(RuleViolation):
+        user.update_details(email, first_name, last_name, LATER)
+
+    assert user.updated_at == NOW
+
+
+@pytest.mark.parametrize(
+    ("email", "first_name", "last_name"),
+    [
+        ("", None, None),
+        ("not-an-email", None, None),
+        (email_of_length(MAX_EMAIL_LENGTH + 1), None, None),
+        (None, "x" * (MAX_NAME_LENGTH + 1), None),
+        (None, None, "x" * (MAX_NAME_LENGTH + 1)),
+    ],
+    ids=[
+        "blank email",
+        "malformed email",
+        "email too long",
+        "first name too long",
+        "last name too long",
+    ],
+)
+def test_update_details_refuses_invalid_values_and_changes_nothing(
+    email: str | None, first_name: str | None, last_name: str | None
+) -> None:
+    user = create()
+
+    with pytest.raises(RuleViolation):
+        user.update_details(email, first_name, last_name, LATER)
+
+    assert (user.email, user.first_name, user.last_name, user.updated_at) == (
+        "user@example.com",
+        "First",
+        "Last",
+        NOW,
+    )

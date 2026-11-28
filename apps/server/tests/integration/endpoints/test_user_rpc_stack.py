@@ -18,6 +18,7 @@ class KeycloakUsers:
     """Reads the armada realm's users as the server's own service account does."""
 
     def __init__(self, base_url: str, client_secret: str) -> None:
+        self._base_url = base_url
         self._admin_url = f"{base_url}/admin/realms/armada"
         token = httpx2.post(
             f"{base_url}/realms/armada/protocol/openid-connect/token",
@@ -44,6 +45,37 @@ class KeycloakUsers:
         response = self._client.get(f"{self._admin_url}/users/{subject}/role-mappings/realm")
         response.raise_for_status()
         return {role["name"] for role in response.json()}
+
+    def set_password(self, subject: str, password: str) -> None:
+        response = self._client.put(
+            f"{self._admin_url}/users/{subject}/reset-password",
+            json={"type": "password", "value": password, "temporary": False},
+        )
+        response.raise_for_status()
+
+    def rename_as_the_user(self, email: str, password: str, username: str) -> httpx2.Response:
+        """Asks the user's own account API to change their username, signed in as them."""
+        token = httpx2.post(
+            f"{self._base_url}/realms/armada/protocol/openid-connect/token",
+            data={
+                "grant_type": "password",
+                "client_id": "admin-cli",
+                "username": email,
+                "password": password,
+            },
+        )
+        token.raise_for_status()
+        # Without asking for JSON, this address serves the account console's web page instead.
+        headers = {
+            "Authorization": f"Bearer {token.json()['access_token']}",
+            "Accept": "application/json",
+        }
+        account_url = f"{self._base_url}/realms/armada/account/"
+        current = httpx2.get(account_url, headers=headers)
+        current.raise_for_status()
+        return httpx2.post(
+            account_url, headers=headers, json={**current.json(), "username": username}
+        )
 
     def close(self) -> None:
         self._client.close()
@@ -196,3 +228,61 @@ def test_extending_a_guests_expiry_keeps_their_keycloak_role(
 
     assert body["user"]["expiresAt"] == "2099-06-01T00:00:00Z"
     assert "guest" in keycloak_users.realm_roles(account["id"])
+
+
+def _update(client: TestClient, user_id: Json, fields: Json, expect: int = 200) -> Json:
+    return post(client, f"{_USERS}/UpdateUser", {"userId": user_id, **fields}, expect)
+
+
+def test_an_email_change_is_stored_and_becomes_the_keycloak_username(
+    app_client: TestClient, keycloak_users: KeycloakUsers
+) -> None:
+    request = new_user()
+    created = post(app_client, f"{_USERS}/CreateUser", request)["user"]
+    [before] = keycloak_users.with_email(request["email"])
+    renamed = f"renamed-{uuid4().hex[:12]}@example.com"
+
+    updated = _update(app_client, created["id"], {"email": renamed, "firstName": "New"})["user"]
+    fetched = post(app_client, f"{_USERS}/GetUser", {"userId": created["id"]})["user"]
+
+    assert updated == fetched
+    assert (fetched["email"], fetched["firstName"]) == (renamed, "New")
+    [account] = keycloak_users.with_email(renamed)
+    assert account["id"] == before["id"]
+    assert (account["username"], account["firstName"]) == (renamed, "New")
+
+
+def test_another_users_email_is_refused_and_changes_neither_record(
+    app_client: TestClient, keycloak_users: KeycloakUsers
+) -> None:
+    taken = new_user()
+    post(app_client, f"{_USERS}/CreateUser", taken)
+    request = new_user()
+    created = post(app_client, f"{_USERS}/CreateUser", request)["user"]
+
+    body = _update(app_client, created["id"], {"email": taken["email"]}, 409)
+
+    assert body["code"] == "already_exists"
+    assert post(app_client, f"{_USERS}/GetUser", {"userId": created["id"]})["user"] == created
+    [account] = keycloak_users.with_email(request["email"])
+    assert account["username"] == request["email"]
+    assert len(keycloak_users.with_email(taken["email"])) == 1
+
+
+def test_a_user_cannot_change_their_own_username(
+    app_client: TestClient, keycloak_users: KeycloakUsers
+) -> None:
+    request = new_user()
+    post(app_client, f"{_USERS}/CreateUser", request)
+    [account] = keycloak_users.with_email(request["email"])
+    password = uuid4().hex
+    keycloak_users.set_password(account["id"], password)
+
+    response = keycloak_users.rename_as_the_user(
+        request["email"], password, f"self-{uuid4().hex[:12]}"
+    )
+
+    assert response.status_code == 400, response.text
+    assert response.json()["errorMessage"] == "error-user-attribute-read-only"
+    [unchanged] = keycloak_users.with_email(request["email"])
+    assert unchanged["username"] == request["email"]

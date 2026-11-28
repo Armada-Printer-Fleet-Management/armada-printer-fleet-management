@@ -10,6 +10,7 @@ from uuid import uuid4
 
 from plugin_api.file_store import FileStoreError, StoredFileNotFoundError
 from plugin_api.identity_directory import (
+    AccountDetails,
     AccountExistsError,
     IdentityDirectoryError,
     NewAccount,
@@ -142,6 +143,24 @@ class MemoryIdentityDirectory:
         self._fail_if_unhealthy()
         if subject in self.accounts:
             self.disabled.add(subject)
+
+    async def update_account(self, subject: str, details: AccountDetails) -> None:
+        self._fail_if_unhealthy()
+        account = self.accounts.get(subject)
+        if account is None:
+            raise IdentityDirectoryError("No account has this subject")
+        if any(
+            other.email == details.email
+            for other_subject, other in self.accounts.items()
+            if other_subject != subject
+        ):
+            raise AccountExistsError("An account with this email already exists")
+        self.accounts[subject] = replace(
+            account,
+            email=details.email,
+            first_name=details.first_name,
+            last_name=details.last_name,
+        )
 
     async def set_account_role(self, subject: str, role: str, previous_role: str) -> None:
         self._fail_if_unhealthy()

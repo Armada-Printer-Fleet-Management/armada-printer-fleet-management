@@ -136,6 +136,27 @@ class User(Entity[UserId]):
         self.deleted_at = now
         self.updated_at = now
 
+    def update_details(
+        self,
+        email: str | None,
+        first_name: str | None,
+        last_name: str | None,
+        now: datetime,
+    ) -> None:
+        """Changes the given details and keeps the rest, holding them to the same rules as a new
+        user's. An update that would change nothing is refused."""
+        email = self.email if email is None else _valid_email(email)
+        first_name = self.first_name if first_name is None else first_name
+        last_name = self.last_name if last_name is None else last_name
+        _require_name_length("first name", first_name)
+        _require_name_length("last name", last_name)
+        if (email, first_name, last_name) == (self.email, self.first_name, self.last_name):
+            raise RuleViolation("Nothing about this user would change")
+        self.email = email
+        self.first_name = first_name
+        self.last_name = last_name
+        self.updated_at = now
+
     def can_change_role(self, role: UserRole, expires_at: datetime | None) -> bool:
         """False when nothing would change. A guest can be made a guest again with a new expiry."""
         if role is not self.role:
@@ -190,7 +211,7 @@ def _valid_email(email: str) -> str:
     some real addresses and the identity provider verifies them."""
     email = email.strip().lower()
     if not email:
-        raise RuleViolation("A user cannot be created without an email address")
+        raise RuleViolation("A user must have an email address")
     if len(email) > MAX_EMAIL_LENGTH:
         raise RuleViolation(f"An email address cannot be longer than {MAX_EMAIL_LENGTH} characters")
     if not _EMAIL.fullmatch(email):

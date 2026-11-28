@@ -8,7 +8,12 @@ from uuid import uuid4
 
 import httpx2
 import pytest
-from plugin_api.identity_directory import AccountExistsError, IdentityDirectoryError, NewAccount
+from plugin_api.identity_directory import (
+    AccountDetails,
+    AccountExistsError,
+    IdentityDirectoryError,
+    NewAccount,
+)
 
 from identity_keycloak import KeycloakIdentityDirectory
 
@@ -523,3 +528,56 @@ def test_setting_the_role_the_account_already_has_keeps_it_and_ends_sessions() -
     assert "staff" in keycloak.role_mappings[subject]
     assert "offline_access" in keycloak.role_mappings[subject]
     assert keycloak.logged_out == [subject]
+
+
+# Updating an account's details
+
+RENAMED = AccountDetails("renamed@example.com", "New", "Name")
+
+
+def update_after_create(keycloak: FakeKeycloak) -> str:
+    async def use(directory: KeycloakIdentityDirectory) -> str:
+        subject = await directory.create_account(ACCOUNT)
+        await directory.update_account(subject, RENAMED)
+        return subject
+
+    return run(keycloak, use)
+
+
+def test_update_sets_the_email_as_username_with_both_names_and_keeps_the_rest() -> None:
+    keycloak = FakeKeycloak()
+
+    subject = update_after_create(keycloak)
+
+    assert keycloak.users[subject] == {
+        "username": "renamed@example.com",
+        "email": "renamed@example.com",
+        "firstName": "New",
+        "lastName": "Name",
+        "enabled": True,
+    }
+    assert keycloak.role_mappings[subject] == [ACCOUNT.role]
+
+
+def test_an_email_another_account_has_is_refused_as_account_exists() -> None:
+    keycloak = FakeKeycloak()
+    keycloak.on_update = lambda _: httpx2.Response(409)
+
+    with pytest.raises(AccountExistsError):
+        update_after_create(keycloak)
+
+
+@pytest.mark.parametrize("status", [404, 400, 500])
+def test_any_other_refusal_to_update_is_a_directory_error(status: int) -> None:
+    keycloak = FakeKeycloak()
+    keycloak.on_update = lambda _: httpx2.Response(status)
+
+    with pytest.raises(IdentityDirectoryError) as raised:
+        update_after_create(keycloak)
+
+    assert not isinstance(raised.value, AccountExistsError)
+
+
+def test_updating_an_account_that_does_not_exist_is_a_directory_error() -> None:
+    with pytest.raises(IdentityDirectoryError):
+        run(FakeKeycloak(), lambda directory: directory.update_account(str(uuid4()), RENAMED))
