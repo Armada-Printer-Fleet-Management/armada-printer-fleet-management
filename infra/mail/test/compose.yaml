@@ -1,0 +1,63 @@
+# The mail test suite's stack, started by run.sh: the mail server under test, and two recipients'
+# mail servers it delivers to through the test-only routing in work/postfix/test/. Nothing here
+# reaches the internet.
+name: armada-mail-test
+
+services:
+  postfix:
+    image: armada-mail:test
+    init: true
+    restart: always
+    # As in infra/deploy/compose.yaml.
+    stop_grace_period: 30s
+    environment:
+      MAIL_DOMAIN: sender.test
+      MAIL_FROM: noreply@sender.test
+      MAIL_REPORTS_ADDRESS: delivery-reports@sender.test
+      MAIL_SEND_MODE: ${MAIL_SEND_MODE:-deliver}
+    volumes:
+      - ./work/postfix:/etc/armada-mail:ro
+      - reports:/var/mail/reports
+    healthcheck:
+      interval: 2s
+      start_period: 30s
+
+  # Offers STARTTLS and supports DSN, like the big mail providers.
+  recipient-tls:
+    image: armada-mail:test
+    entrypoint: ['bash', '/recipient.sh']
+    environment:
+      RECIPIENT_DOMAIN: tls.test
+      RECIPIENT_TLS: 'yes'
+    volumes:
+      - ./recipient.sh:/recipient.sh:ro
+      - ./work/keys:/keys:ro
+    healthcheck:
+      test: ['CMD', 'postfix', 'status']
+      interval: 2s
+
+  # Offers no TLS, so mandatory TLS must keep our mail away from it.
+  recipient-notls:
+    image: armada-mail:test
+    entrypoint: ['bash', '/recipient.sh']
+    environment:
+      RECIPIENT_DOMAIN: notls.test
+      RECIPIENT_TLS: 'no'
+    volumes:
+      - ./recipient.sh:/recipient.sh:ro
+      - ./work/keys:/keys:ro
+    healthcheck:
+      test: ['CMD', 'postfix', 'status']
+      interval: 2s
+
+  # Run with `compose run --rm client ...`; never started by up.
+  client:
+    image: python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
+    profiles: [client]
+    entrypoint: ['python', '/client.py']
+    volumes:
+      - ./client.py:/client.py:ro
+      - ./work/clients:/clients:ro
+
+volumes:
+  reports:
