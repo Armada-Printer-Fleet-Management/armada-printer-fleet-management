@@ -85,6 +85,38 @@ services:
       IDENTITY_BASE_URL: http://keycloak:8080/auth
       # Optional, so a machine installed before the server created users still updates.
       IDENTITY_SERVICE_ACCOUNT_SECRET: ${KEYCLOAK_SERVICE_ACCOUNT_SECRET:-}
+      # Empty until mail is enabled with armada config mail-domain.
+      MAIL_HOST: postfix
+      MAIL_PORT: "465"
+      MAIL_USERNAME: server
+      MAIL_PASSWORD: ${MAIL_SERVER_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      MAIL_REPORTS_ADDRESS: ${MAIL_REPORTS_ADDRESS:-}
+      MAIL_CA_FILE: /run/armada-mail/ca.crt
+    volumes:
+      - ${MAIL_DIR:-/opt/armada/mail}/clients:/run/armada-mail:ro
+
+  # Send-only mail. It waits, healthy, until armada config mail-domain enables it, so an older
+  # armada can still update a machine to this version. Reachable only inside the stack: no port
+  # is published.
+  postfix:
+    image: ${REGISTRY:-ghcr.io}/${GHCR_OWNER:?}/armada-mail${IMAGE_SUFFIX:-}:${VERSION:?}
+    restart: always
+    init: true
+    logging: *logging
+    # Time for deliveries in progress to finish; the entrypoint cuts them off after 20 seconds.
+    stop_grace_period: 30s
+    environment:
+      MAIL_DOMAIN: ${MAIL_DOMAIN:-}
+      MAIL_HOSTNAME: ${MAIL_HOSTNAME:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      MAIL_REPORTS_ADDRESS: ${MAIL_REPORTS_ADDRESS:-}
+      MAIL_SEND_MODE: ${MAIL_SEND_MODE:-hold}
+    volumes:
+      # The certificate, DKIM key and login hashes armada writes. The CA's key is kept out.
+      - ${MAIL_DIR:-/opt/armada/mail}/postfix:/etc/armada-mail:ro
+      - mail_queue:/var/spool/postfix
+      - mail_reports:/var/mail/reports
 
   db:
     image: postgres:17-alpine
@@ -184,3 +216,5 @@ volumes:
   keycloak_pgdata:
   caddy_data:
   caddy_config:
+  mail_queue:
+  mail_reports:

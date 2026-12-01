@@ -1,0 +1,9 @@
+# Run by armada-mail-cert.timer. Renews the mail server's certificate when it expires within 30
+# days, and does nothing when mail is off.
+[Unit]
+Description=Renew Armada's mail server certificate
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/armada mail renew-certificate --scheduled

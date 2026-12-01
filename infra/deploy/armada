@@ -15,6 +15,8 @@ BIN=/usr/local/bin/armada
 UNIT_DIR=/etc/systemd/system
 TIMER=armada-update.timer
 SERVICE=armada-update.service
+MAIL_TIMER=armada-mail-cert.timer
+MAIL_SERVICE=armada-mail-cert.service
 LOCK_FILE=/run/armada.lock
 HEALTH_TIMEOUT="${ARMADA_HEALTH_TIMEOUT:-600}"
 MIGRATION_SECONDS="${ARMADA_MIGRATION_TIMEOUT:-600}"
@@ -22,7 +24,8 @@ RUN_LOG="$ARMADA_HOME/last-run.log"
 
 # Compose settings must come from the installation's .env only. A variable of the same name in the
 # caller's shell would otherwise override it.
-unset VERSION REGISTRY GHCR_OWNER IMAGE_SUFFIX DOMAIN ADMIN_EMAIL
+unset VERSION REGISTRY GHCR_OWNER IMAGE_SUFFIX DOMAIN ADMIN_EMAIL MAIL_DIR MAIL_DOMAIN MAIL_HOSTNAME \
+  MAIL_FROM MAIL_REPORTS_ADDRESS MAIL_SEND_MODE MAIL_SERVER_PASSWORD
 
 # ── output ───────────────────────────────────────────────────────────────────────────────────────
 
@@ -79,10 +82,21 @@ $(heading Settings)
   reconfigure                 Answer the installation questions again
   config <key> [value]        Show one setting, or change it when a value is given:
                                 domain, admin-email,${track} update-policy,
-                                update-window, update-interval
+                                update-window, update-interval, mail-domain,
+                                mail-from, mail-reports-address, mail-send-mode
   uninstall [--delete-data] [--yes]
                               Remove Armada. Data is kept unless --delete-data is given.
   help                        Show this list
+
+$(heading Mail)
+  config mail-domain <domain> Turn on email, sent from this domain. Mail is held, not sent,
+                              until: armada config mail-send-mode deliver
+  mail dns                    The DNS records the mail domain needs
+  mail test <address>         Send a test email
+  mail setup                  Create anything mail is missing, keeping what exists
+  mail renew-certificate      Renew the mail server's certificate if it expires within 30 days;
+                              a daily timer does this
+  mail replace-ca [--yes]     Replace the mail CA and certificate, after asking
 
 $(heading "Time limits, in seconds, for update, rollback, start and restart")
   ARMADA_MIGRATION_TIMEOUT    How long the database migration may take (default 600)
@@ -132,6 +146,11 @@ valid_interval() { [[ $1 =~ ^[0-9a-z\ ]+$ ]] && systemd-analyze timespan "$1" >/
 # ":80" serves plain HTTP; otherwise a host name.
 valid_domain() { [[ $1 =~ ^(:[0-9]+|[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?)$ ]]; }
 valid_email() { [[ $1 =~ ^[^[:space:]@]+@[^[:space:]@]+$ ]]; }
+# Mail needs a real domain with DNS records, so neither a port nor a single label will do.
+valid_mail_domain() { [[ $1 =~ ^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$ ]]; }
+# SPF and DKIM are checked against the mail domain, so every address armada sends from is in it.
+valid_mail_address() { valid_email "$1" && [ "${1##*@}" = "$(setting MAIL_DOMAIN)" ]; }
+valid_send_mode() { [[ $1 =~ ^(deliver|hold)$ ]]; }
 
 # Quotes the value, so an empty or space-filled answer is visible in the message.
 not_valid() { die "'$1' is not a valid $2. $3"; }
@@ -145,6 +164,11 @@ check_value() {
     update-policy) valid_policy "$value" || not_valid "$value" "update policy" "Use notify, auto or off." ;;
     update-window) valid_window "$value" || not_valid "$value" "update window" "Use 24-hour times like 02:00-05:00, or leave it empty for any time." ;;
     update-interval) valid_interval "$value" || not_valid "$value" "update interval" "Use a time span such as 6h or 15min." ;;
+    mail-domain) valid_mail_domain "$value" || not_valid "$value" "mail domain" "Use a domain whose DNS you manage, such as armada.example.com." ;;
+    mail-from | mail-reports-address)
+      valid_mail_address "$value" || not_valid "$value" "address" "Use an address at the mail domain, $(setting MAIL_DOMAIN), such as name@$(setting MAIL_DOMAIN)."
+      ;;
+    mail-send-mode) valid_send_mode "$value" || not_valid "$value" "send mode" "Use deliver to send, or hold to keep mail without sending it." ;;
     *) not_valid "$key" setting "Run armada help." ;;
   esac
 }
@@ -157,6 +181,10 @@ setting_key() {
     update-policy) echo UPDATE_POLICY ;;
     update-window) echo UPDATE_WINDOW ;;
     update-interval) echo UPDATE_INTERVAL ;;
+    mail-domain) echo MAIL_DOMAIN ;;
+    mail-from) echo MAIL_FROM ;;
+    mail-reports-address) echo MAIL_REPORTS_ADDRESS ;;
+    mail-send-mode) echo MAIL_SEND_MODE ;;
     *) not_valid "$1" setting "Run armada help." ;;
   esac
 }
@@ -273,6 +301,7 @@ service_label() {
     keycloak) echo Sign-in ;;
     server) echo "Application server" ;;
     web) echo "Web server" ;;
+    postfix) echo "Mail server" ;;
     *) echo "$1" ;;
   esac
 }
@@ -742,8 +771,14 @@ install_tooling() {
   install -m 0755 "$dir/armada" "$BIN.new"
   mv -f "$BIN.new" "$BIN"
   install -m 0644 "$dir/$SERVICE" "$dir/$TIMER" "$UNIT_DIR/"
+  # A release from before mail had no certificate timer.
+  [ -f "$dir/$MAIL_TIMER" ] && install -m 0644 "$dir/$MAIL_SERVICE" "$dir/$MAIL_TIMER" "$UNIT_DIR/"
   systemctl daemon-reload
   systemctl enable --now "$TIMER" >/dev/null 2>&1 || warn "Could not start the update timer."
+  if mail_enabled && [ -f "$UNIT_DIR/$MAIL_TIMER" ]; then
+    systemctl enable --now "$MAIL_TIMER" >/dev/null 2>&1 || warn "Could not start the mail certificate timer."
+  fi
+  return 0
 }
 
 # The number of non-additive migrations a version's schema has been through. A release from before
@@ -790,6 +825,167 @@ prune_releases() {
     done <<<"$(release_images "$version" || true)"
     rm -rf "$dir"
   done
+}
+
+# ── mail ─────────────────────────────────────────────────────────────────────────────────────────
+
+# Same format as install.sh's generated passwords.
+random_hex() { od -An -N"$1" -tx1 /dev/urandom | tr -d ' \n'; }
+
+mail_enabled() { [ -n "$(setting MAIL_DOMAIN)" ]; }
+mail_dir() { setting MAIL_DIR "$ARMADA_HOME/mail"; }
+# Set up once mail-setup has written the files the mail server reads.
+mail_set_up() { [ -s "$(mail_dir)/postfix/dovecot-passwd" ] && [ -s "$(mail_dir)/postfix/tls/cert.pem" ]; }
+
+# Runs a mail-setup command in a throwaway container from the running version's mail image, with
+# no network. Only these containers ever see the CA's directory.
+#   mail_run <command> [docker run options...]
+mail_run() {
+  local command=$1 dir
+  shift
+  dir=$(mail_dir)
+  docker run --rm --network none --entrypoint mail-setup \
+    -v "$dir/ca:/ca" -v "$dir/postfix:/out" -v "$dir/clients:/clients" "$@" \
+    "$(image_ref armada-mail "$(installed_version)")" "$command"
+}
+
+# The mail settings that follow from the domain, kept when already set within it. The server's
+# name greets recipients' servers and must match this machine's reverse DNS, so it is the site's
+# own domain when it has one.
+mail_defaults() {
+  local domain=$1 current
+  set_setting MAIL_DOMAIN "$domain"
+  set_setting MAIL_DIR "$(mail_dir)"
+  current=$(setting MAIL_FROM)
+  [ "${current##*@}" = "$domain" ] || set_setting MAIL_FROM "noreply@$domain"
+  current=$(setting MAIL_REPORTS_ADDRESS)
+  [ "${current##*@}" = "$domain" ] || set_setting MAIL_REPORTS_ADDRESS "delivery-reports@$domain"
+  [ -n "$(setting MAIL_SEND_MODE)" ] || set_setting MAIL_SEND_MODE hold
+  mail_hostname
+}
+
+mail_hostname() {
+  local site
+  site=$(setting DOMAIN)
+  if [[ $site == :* ]]; then
+    set_setting MAIL_HOSTNAME "$(setting MAIL_DOMAIN)"
+  else
+    set_setting MAIL_HOSTNAME "$site"
+  fi
+}
+
+# Creates whatever mail is missing: passwords, the CA, the certificate, the DKIM key and the
+# login hashes. Everything that exists is kept, so it is safe to run again.
+mail_setup() {
+  local dir expiry
+  dir=$(mail_dir)
+  install -d -m 0700 "$dir/ca" "$dir/postfix"
+  install -d -m 0755 "$dir/clients"
+  [ -n "$(setting MAIL_SERVER_PASSWORD)" ] || set_setting MAIL_SERVER_PASSWORD "$(random_hex 32)"
+  [ -n "$(setting MAIL_CLI_PASSWORD)" ] || set_setting MAIL_CLI_PASSWORD "$(random_hex 32)"
+  quietly mail_run init -e "MAIL_DOMAIN=$(setting MAIL_DOMAIN)" ||
+    { show_run_log; die "Could not create the mail certificate and keys."; }
+  printf 'server %s\ncli %s\n' "$(setting MAIL_SERVER_PASSWORD)" "$(setting MAIL_CLI_PASSWORD)" |
+    quietly mail_run passwd -i || { show_run_log; die "Could not write the mail logins."; }
+  expiry=$(mail_run expiry) && set_state MAIL_CERT_EXPIRES "$expiry"
+  if [ -f "$RELEASES/$(installed_version)/$MAIL_TIMER" ]; then
+    install -m 0644 "$RELEASES/$(installed_version)/$MAIL_SERVICE" "$RELEASES/$(installed_version)/$MAIL_TIMER" "$UNIT_DIR/"
+    systemctl daemon-reload
+    systemctl enable --now "$MAIL_TIMER" >/dev/null 2>&1 || warn "Could not start the mail certificate timer."
+  fi
+}
+
+# The mail server reads its files only when it starts, and compose recreates a container only
+# when its settings change, so new files need it recreated by hand. The server is recreated with
+# it, so it takes the current CA. Then everything is started and waited for.
+mail_restart() {
+  begin_run_log
+  quiet_step "Restarting the mail server" compose up --detach --force-recreate --no-deps postfix server ||
+    die "Could not restart the mail server."
+  cmd_start
+}
+
+mail_dns() {
+  local domain hostname dkim
+  domain=$(setting MAIL_DOMAIN)
+  hostname=$(setting MAIL_HOSTNAME "$domain")
+  dkim=$(mail_run dkim-record) || die "No DKIM key yet. Run: armada mail setup"
+  say "$(heading "DNS records for $domain")"
+  say ""
+  say "  ${BOLD}$hostname${RESET}  A  <this machine's public IP address>"
+  say "    and that address's reverse DNS (PTR) set to $hostname, by whoever runs the network"
+  say "  ${BOLD}$domain${RESET}  TXT  \"v=spf1 a:$hostname -all\""
+  say "  ${BOLD}armada._domainkey.$domain${RESET}  TXT  \"$dkim\""
+  say "  ${BOLD}_dmarc.$domain${RESET}  TXT  \"v=DMARC1; p=quarantine; adkim=s; aspf=s\""
+  say ""
+  say "Recipients' mail servers are reached on port 25, so the network must allow outbound"
+  say "connections to port 25. Once the records are published and a test email arrives:"
+  say "  armada mail test <your address>"
+  say "  armada config mail-send-mode deliver"
+}
+
+cmd_mail() {
+  local action=${1:-} confirmed=false output
+  [ $# -gt 0 ] && shift
+  case "$action" in
+    setup)
+      mail_enabled || die "Mail is off. Turn it on with: armada config mail-domain <domain>"
+      mail_hostname
+      mail_setup
+      mail_restart
+      say ""
+      mail_dns
+      ;;
+    dns)
+      mail_set_up || die "Mail is not set up. Turn it on with: armada config mail-domain <domain>"
+      mail_dns
+      ;;
+    test)
+      [ -n "${1:-}" ] || die "Usage: armada mail test <address>"
+      valid_email "$1" || not_valid "$1" "email address" "Use one like name@example.com."
+      mail_set_up || die "Mail is not set up. Turn it on with: armada config mail-domain <domain>"
+      # On the stack's network, so it uses the same TLS port, CA and login check a real client does.
+      docker run --rm --network armada_default --entrypoint mail-send-test \
+        -e "MAIL_CLI_PASSWORD=$(setting MAIL_CLI_PASSWORD)" -v "$(mail_dir)/clients:/clients:ro" \
+        "$(image_ref armada-mail "$(installed_version)")" "$1" "$(setting MAIL_FROM)" ||
+        die "The mail server did not accept the test email. See: armada logs postfix"
+      if [ "$(setting MAIL_SEND_MODE hold)" = hold ]; then
+        say "Accepted, and held: mail is kept, not sent, until: armada config mail-send-mode deliver"
+      else
+        say "Accepted for delivery to $1. If it does not arrive, see: armada logs postfix"
+      fi
+      ;;
+    renew-certificate)
+      # The timer passes --scheduled; with mail off there is nothing to renew.
+      if ! mail_set_up; then
+        [ "${1:-}" = --scheduled ] && return 0
+        die "Mail is not set up, so there is no certificate to renew."
+      fi
+      output=$(mail_run renew -e "MAIL_CERT_DAYS=${ARMADA_MAIL_CERT_DAYS:-365}") ||
+        die "Could not renew the mail certificate."
+      say "${output#mail-setup: }"
+      set_state MAIL_CERT_EXPIRES "$(mail_run expiry)"
+      # Only the mail server needs restarting; the rest of Armada carries on.
+      if [[ $output == *renewed* ]]; then
+        begin_run_log
+        quiet_step "Restarting the mail server" compose up --detach --force-recreate --no-deps postfix ||
+          die "Could not restart the mail server."
+      fi
+      ;;
+    replace-ca)
+      [ "${1:-}" = --yes ] && confirmed=true
+      mail_set_up || die "Mail is not set up, so there is no CA to replace."
+      if ! $confirmed; then
+        say "Every mail client trusts the current CA. Replacing it restarts the server, which takes the new one."
+        [[ $(ask "Replace the mail CA and certificate? (y/n)" n) =~ ^[Yy] ]] || die "Nothing was changed."
+      fi
+      quietly mail_run replace-ca -e "MAIL_CERT_DAYS=${ARMADA_MAIL_CERT_DAYS:-365}" ||
+        { show_run_log; die "Could not replace the mail CA."; }
+      set_state MAIL_CERT_EXPIRES "$(mail_run expiry)"
+      mail_restart
+      ;;
+    *) die "Usage: armada mail <dns|test <address>|setup|renew-certificate|replace-ca>" ;;
+  esac
 }
 
 # ── commands ─────────────────────────────────────────────────────────────────────────────────────
@@ -1029,6 +1225,30 @@ status_updates() {
   fi
 }
 
+status_mail() {
+  local expiry
+  field Mail
+  if ! mail_enabled; then
+    printf 'off; turn it on with: armada config mail-domain <domain>\n'
+    return 0
+  fi
+  if ! mail_set_up; then
+    printf '%s%s, not set up yet; run: armada mail setup%s\n' "$YELLOW" "$(setting MAIL_DOMAIN)" "$RESET"
+    return 0
+  fi
+  if [ "$(setting MAIL_SEND_MODE hold)" = hold ]; then
+    printf '%s, %sholding mail, not sending it%s; to send: armada config mail-send-mode deliver\n' \
+      "$(setting MAIL_DOMAIN)" "$YELLOW" "$RESET"
+  else
+    printf '%s, delivering\n' "$(setting MAIL_DOMAIN)"
+  fi
+  expiry=$(state MAIL_CERT_EXPIRES)
+  if [ -n "$expiry" ]; then
+    field ''
+    printf 'mail certificate renewed automatically; this one is valid until %s\n' "$(local_time "$expiry")"
+  fi
+}
+
 cmd_status() {
   local version available health migration expiry disk root
   version=$(setting VERSION)
@@ -1081,6 +1301,7 @@ cmd_status() {
     field Certificate
     printf 'renewed automatically; this one is valid until %s\n' "$(local_time "$expiry")"
   fi
+  status_mail
   root=$(docker info --format '{{.DockerRootDir}}')
   disk=$(df -h --output=used,size "$root" | tail -n 1 | awk '{print $1 " used of " $2}')
   field Disk
@@ -1201,11 +1422,13 @@ write_timer() {
 # question in advance; --non-interactive makes a missing answer an error instead of a prompt.
 cmd_reconfigure() {
   local installing=false interactive=true domain="" email="" policy="" window="" interval="" set_window=false
+  local mail_domain="" set_mail=false reason
   while [ $# -gt 0 ]; do
     case "$1" in
       --install) installing=true ;;
       --non-interactive) interactive=false ;;
       --domain) domain=${2:?--domain needs a value}; shift ;;
+      --mail-domain) mail_domain=${2:?--mail-domain needs a value}; set_mail=true; shift ;;
       --admin-email) email=${2:?--admin-email needs a value}; shift ;;
       --update-policy) policy=${2:?--update-policy needs a value}; shift ;;
       --update-window) window=${2-}; set_window=true; shift ;;
@@ -1241,6 +1464,19 @@ cmd_reconfigure() {
         window=$(ask_valid update-window "Install updates only between, e.g. 02:00-05:00 (empty for any time)" "$(setting UPDATE_WINDOW)")
         set_window=true
       fi
+      # Optional: mail needs a domain whose DNS can be changed, which a test machine may not have.
+      if ! $set_mail && ! mail_enabled; then
+        say ""
+        say "Email: Armada can send email itself, from a domain whose DNS records you can change."
+        say "Leave it empty to keep email off; turn it on later with: armada config mail-domain"
+        while :; do
+          mail_domain=$(ask "Domain to send email from (empty for none)")
+          [ -z "$mail_domain" ] && break
+          reason=$( (check_value mail-domain "$mail_domain") 2>&1) && break
+          say "${reason#armada: } Try again." >/dev/tty
+        done
+        [ -n "$mail_domain" ] && set_mail=true
+      fi
     fi
     [ -n "$domain" ] || domain=$(setting DOMAIN)
     [ -n "$email" ] || email=$(setting ADMIN_EMAIL)
@@ -1254,14 +1490,16 @@ cmd_reconfigure() {
     check_value update-policy "$policy"
     check_value update-window "$window"
     check_value update-interval "$interval"
+    $set_mail && check_value mail-domain "$mail_domain"
 
     $interactive || break
     say ""
     say "  Domain         $domain"
     say "  Admin email    $email"
     say "  Updates        $policy${window:+, between $window $(date +%Z)}"
+    if $set_mail; then say "  Email from     $mail_domain, held until DNS is set up"; fi
     [[ $(ask "Is this right? (y/n)" y) =~ ^[Yy] ]] && break
-    domain="" email="" policy="" window="" set_window=false
+    domain="" email="" policy="" window="" set_window=false mail_domain="" set_mail=false
   done
 
   set_setting DOMAIN "$domain"
@@ -1270,9 +1508,18 @@ cmd_reconfigure() {
   set_setting UPDATE_WINDOW "$window"
   set_setting UPDATE_INTERVAL "$interval"
   write_timer
+  # Only recorded here when installing: the keys and certificate need the mail image, so
+  # install.sh runs armada mail setup once the first version is pulled.
+  $set_mail && mail_defaults "$mail_domain"
+  mail_enabled && mail_hostname
 
   if ! $installing && [ -n "$(setting VERSION)" ]; then
-    cmd_start
+    if $set_mail; then
+      mail_setup
+      mail_restart
+    else
+      cmd_start
+    fi
   fi
 }
 
@@ -1283,7 +1530,8 @@ cmd_config() {
     cat >&2 <<EOF
 Usage: armada config <key>            shows the key's current value
        armada config <key> <value>    changes it
-Keys:  domain, admin-email,${track} update-policy, update-window, update-interval
+Keys:  domain, admin-email,${track} update-policy, update-window, update-interval,
+       mail-domain, mail-from, mail-reports-address, mail-send-mode
 EOF
     exit 1
   fi
@@ -1292,10 +1540,26 @@ EOF
     say "$(setting "$key")"
     return 0
   fi
+  case "$name" in
+    mail-from | mail-reports-address | mail-send-mode)
+      mail_enabled || die "Mail is off. Turn it on first: armada config mail-domain <domain>"
+      ;;
+  esac
   check_value "$name" "$2"
   # Rewriting an unchanged value would still restart the stack or the timer, for nothing.
   if [ "$(setting "$key")" = "$2" ]; then
     say "$name is already ${2:-empty}."
+    return 0
+  fi
+  # Turning mail on creates its keys and certificate, which needs this version's mail image.
+  if [ "$name" = mail-domain ]; then
+    [ -n "$(setting VERSION)" ] || die "No version is installed yet. Run: armada update latest"
+    mail_defaults "$2"
+    mail_setup
+    mail_restart
+    say "mail-domain is now $2. Mail is held, not sent, until the DNS records below are published."
+    say ""
+    mail_dns
     return 0
   fi
   # Testing and staging share the private packages; production's are different packages with a
@@ -1305,7 +1569,12 @@ EOF
   fi
   set_setting "$key" "$2"
   case "$name" in
-    domain | admin-email) [ -n "$(setting VERSION)" ] && cmd_start ;;
+    # The mail server greets with the site's domain, so it follows a change of domain.
+    domain)
+      mail_enabled && mail_hostname
+      [ -n "$(setting VERSION)" ] && cmd_start
+      ;;
+    admin-email | mail-from | mail-reports-address | mail-send-mode) [ -n "$(setting VERSION)" ] && cmd_start ;;
     update-policy | update-window | update-interval) write_timer ;;
   esac
   say "$name is now ${2:-empty}."
@@ -1340,8 +1609,9 @@ cmd_uninstall() {
     begin_run_log
     quiet_step "Stopping Armada" compose down || die "Could not stop Armada, so nothing was removed."
   fi
-  systemctl disable --now "$TIMER" >/dev/null 2>&1 || true
-  rm -rf "${UNIT_DIR:?}/$TIMER" "${UNIT_DIR:?}/$SERVICE" "${UNIT_DIR:?}/$TIMER.d"
+  systemctl disable --now "$TIMER" "$MAIL_TIMER" >/dev/null 2>&1 || true
+  rm -rf "${UNIT_DIR:?}/$TIMER" "${UNIT_DIR:?}/$SERVICE" "${UNIT_DIR:?}/$TIMER.d" \
+    "${UNIT_DIR:?}/$MAIL_TIMER" "${UNIT_DIR:?}/$MAIL_SERVICE"
   systemctl daemon-reload
   rm -rf "$RELEASES" "$STATE_FILE" "$BIN"
 
@@ -1391,6 +1661,13 @@ main() {
         take_lock
       fi
       ;;
+    mail)
+      if [ "${2:-}" = --scheduled ]; then
+        take_lock --scheduled || return 0
+      elif [ "${1:-}" != dns ]; then
+        take_lock
+      fi
+      ;;
     *) take_lock ;;
   esac
 
@@ -1411,6 +1688,7 @@ main() {
       cmd_config "$@"
       ;;
     uninstall) cmd_uninstall "$@" ;;
+    mail) cmd_mail "$@" ;;
     *)
       usage >&2
       echo >&2

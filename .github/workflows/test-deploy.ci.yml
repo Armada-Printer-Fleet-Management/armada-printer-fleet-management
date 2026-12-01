@@ -8,6 +8,7 @@ on:
   pull_request:
     paths:
       - infra/deploy/**
+      - infra/mail/**
       - apps/server/deploy.Dockerfile
       - apps/server/migrate.py
       - apps/server/migrations/**
@@ -28,7 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: shellcheck infra/deploy/armada infra/deploy/*.sh
+      - run: shellcheck infra/deploy/armada infra/deploy/*.sh infra/mail/rootfs/usr/local/bin/* infra/mail/test/*.sh
 
   install-and-update:
     # Pinned: Ubuntu 26.04's sudo ignores -E, which the shell below depends on.
@@ -75,10 +76,11 @@ jobs:
           for app in server web; do
             docker build --quiet -f "apps/$app/deploy.Dockerfile" -t "armada-$app:built" .
           done
+          docker build --quiet -f infra/mail/Dockerfile -t armada-mail:built .
           # The release files come from this checkout's infra/deploy unless another is given.
           publish_preview() {
             local name=$1 deploy=${2:-infra/deploy} files
-            for app in server web; do
+            for app in server web mail; do
               docker tag "armada-$app:built" "$IMAGES/armada-$app-preview:$name"
               docker push --quiet "$IMAGES/armada-$app-preview:$name"
             done
@@ -171,7 +173,7 @@ jobs:
           publish_preview "$BROKEN"
 
           for version in 0.0.1 0.0.2 0.0.3; do
-            for app in server web; do
+            for app in server web mail; do
               docker tag "$IMAGES/armada-$app-preview:$GOOD_1" "$IMAGES/armada-$app:$version"
               docker push --quiet "$IMAGES/armada-$app:$version"
             done
@@ -200,7 +202,7 @@ jobs:
           # Pulls first: armada removes the release images it reads, local tags included.
           move() {
             local pointer=$1 name=$2 image
-            for image in armada-server armada-web armada-release; do
+            for image in armada-server armada-web armada-mail armada-release; do
               docker pull --quiet "$IMAGES/$image-preview:$name" > /dev/null
               docker tag "$IMAGES/$image-preview:$name" "$IMAGES/$image-preview:$pointer"
               docker push --quiet "$IMAGES/$image-preview:$pointer"
@@ -492,7 +494,7 @@ jobs:
           armada check-for-updates --scheduled
           expect 0.0.3
           [ "$(ls /opt/armada/releases)" = "$(printf '0.0.2\n0.0.3')" ]
-          for app in server web; do
+          for app in server web mail; do
             if docker image inspect "$IMAGES/armada-$app:0.0.1" > /dev/null 2>&1; then
               echo "::error::armada-$app:0.0.1 was not removed"
               exit 1
@@ -543,6 +545,17 @@ jobs:
           curl -fsS http://localhost/api/health_check
           echo "::endgroup::"
 
+          echo "::group::Its .env has no mail settings, so the mail server comes up healthy with mail off"
+          if grep -q '^MAIL_' /opt/armada/.env; then
+            echo "::error::The production version's installer wrote mail settings"
+            exit 1
+          fi
+          [ "$(docker inspect -f '{{.State.Health.Status}}' armada-postfix-1)" = healthy ]
+          status=$(armada status)
+          echo "$status"
+          grep -qE '^  Mail +off; turn it on with: armada config mail-domain' <<< "$status"
+          echo "::endgroup::"
+
           echo "::group::A rollback past a newer revision keeps the schema and comes back healthy"
           armada update "$ADDITIVE"
           expect "$ADDITIVE"
@@ -555,6 +568,99 @@ jobs:
             exit 1
           fi
           curl -fsS http://localhost/api/health_check
+          echo "::endgroup::"
+
+      # Runs on the installation the schema step left, this build on GOOD_1. Nothing here can send
+      # real mail: it stays in hold, and example.test and example.invalid do not exist.
+      - name: Mail - turn on, DNS records, a held test email, status and certificate renewal
+        run: |
+          mail=/opt/armada/mail
+
+          echo "::group::Turning mail on refuses anything that is not a mail domain"
+          for bad in localhost :80 'mail example.test' -example.test; do
+            if out=$(armada config mail-domain "$bad" 2>&1); then
+              echo "::error::armada config mail-domain accepted '$bad'"
+              exit 1
+            fi
+            grep -qF "is not a valid mail domain" <<< "$out"
+          done
+          [ -z "$(armada config mail-domain)" ]
+          echo "::endgroup::"
+
+          echo "::group::A valid domain sets mail up, held, and prints its DNS records"
+          out=$(armada config mail-domain mail.example.test 2>&1)
+          echo "$out"
+          grep -qE 'mail\.example\.test +TXT +"v=spf1 a:[^ ]+ -all"' <<< "$out"
+          grep -qE 'armada\._domainkey\.mail\.example\.test +TXT +"v=DKIM1; h=sha256; k=rsa; p=[A-Za-z0-9+/=]+"' <<< "$out"
+          grep -qE '_dmarc\.mail\.example\.test +TXT +"v=DMARC1;' <<< "$out"
+          [ "$(armada config mail-send-mode)" = hold ]
+          [ "$(docker inspect -f '{{.State.Health.Status}}' armada-postfix-1)" = healthy ]
+          # Every address it sends from must be in the mail domain, or SPF and DKIM fail.
+          if armada config mail-from someone@elsewhere.test; then
+            echo "::error::A from address outside the mail domain was accepted"
+            exit 1
+          fi
+          echo "::endgroup::"
+
+          echo "::group::Only hashes are stored, and the CA's key is in no running container"
+          cut -d: -f2 "$mail/postfix/dovecot-passwd" | while read -r hash; do
+            [[ $hash == '$6$'* ]] || { echo "::error::A login is not stored as a SHA512-CRYPT hash"; exit 1; }
+          done
+          for password in "$(grep ^MAIL_SERVER_PASSWORD= /opt/armada/.env | cut -d= -f2)" \
+            "$(grep ^MAIL_CLI_PASSWORD= /opt/armada/.env | cut -d= -f2)"; do
+            if docker exec armada-postfix-1 grep -rqsF "$password" /etc /run /var/spool/postfix ||
+              docker inspect armada-postfix-1 | grep -qF "$password"; then
+              echo "::error::A mail password is readable inside the mail server"
+              exit 1
+            fi
+          done
+          for container in $(docker ps --quiet); do
+            if docker inspect -f '{{range .Mounts}}{{.Source}} {{end}}' "$container" | grep -qF "$mail/ca"; then
+              echo "::error::$(docker inspect -f '{{.Name}}' "$container") has the mail CA mounted"
+              exit 1
+            fi
+          done
+          echo "::endgroup::"
+
+          echo "::group::Setting mail up again changes nothing"
+          before=$(cd "$mail" && find . -type f -exec sha256sum {} + | sort)
+          armada mail setup
+          after=$(cd "$mail" && find . -type f -exec sha256sum {} + | sort)
+          [ "$before" = "$after" ] || { echo "::error::armada mail setup changed existing mail files"; exit 1; }
+          echo "::endgroup::"
+
+          echo "::group::The test email is accepted over 465 and held"
+          out=$(armada mail test someone@example.invalid)
+          echo "$out"
+          grep -qF "Accepted, and held" <<< "$out"
+          queue=$(docker exec armada-postfix-1 postqueue -p)
+          echo "$queue"
+          # postqueue marks held mail with a ! after its queue ID.
+          grep -qE '^[0-9A-F]+!' <<< "$queue"
+          grep -qF someone@example.invalid <<< "$queue"
+          echo "::endgroup::"
+
+          echo "::group::Status shows the send mode and the certificate's expiry"
+          status=$(armada status)
+          echo "$status"
+          grep -qE '^  Mail +mail\.example\.test, holding mail, not sending it' <<< "$status"
+          grep -qE 'mail certificate renewed automatically; this one is valid until [0-9]{4}-' <<< "$status"
+          echo "::endgroup::"
+
+          echo "::group::The timer renews a certificate close to expiry, and clients still trust it"
+          systemctl is-enabled --quiet armada-mail-cert.timer
+          # A fresh CA with a ten-day certificate, well inside the 30 days renewal allows.
+          ARMADA_MAIL_CERT_DAYS=10 armada mail replace-ca --yes
+          ca=$(sha256sum < "$mail/clients/ca.crt")
+          short=$(openssl x509 -enddate -noout -in "$mail/postfix/tls/cert.pem")
+          systemctl start armada-mail-cert.service
+          journalctl -u armada-mail-cert.service --no-pager -n 10
+          renewed=$(openssl x509 -enddate -noout -in "$mail/postfix/tls/cert.pem")
+          [ "$renewed" != "$short" ] || { echo "::error::The certificate was not renewed"; exit 1; }
+          openssl x509 -checkend $((300 * 86400)) -noout -in "$mail/postfix/tls/cert.pem"
+          [ "$(sha256sum < "$mail/clients/ca.crt")" = "$ca" ] || { echo "::error::Renewal changed the CA"; exit 1; }
+          # The client side is unchanged, and still connects, checks the new certificate and logs in.
+          armada mail test someone@example.invalid
           echo "::endgroup::"
 
       # Uninstalling clears the version, so the next install is a first one with nothing to go back to.

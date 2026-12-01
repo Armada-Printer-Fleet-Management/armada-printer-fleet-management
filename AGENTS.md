@@ -91,6 +91,7 @@ Pages carry large inline SVG, so read one only when the task needs its picture.
 | `docs/testing.html` | Choosing which size of server test to write; the rules are `apps/server/tests/AGENTS.md` |
 | `docs/git-hygiene.html` | Explaining the branch, rebase, release or PR-stack flow to a developer |
 | `docs/data-management-choices.html` | Planning across services; the text version is `data-management-choices.md` |
+| `docs/mail-server.html` | Working on `infra/mail/`, the deploy stack's mail settings, or sending email from the server |
 | `docs/api.html` | Looking up a server endpoint. Generated; never edit it or `docs/api/` |
 
 **The database schema diagram is the map of the core domains.** Its regions are the domains, and
@@ -500,6 +501,8 @@ theme, so a hardcoded colour breaks someone else's brand. **Before writing UI, r
 | Run deploy stack locally       | `python scripts/compose_run.py deploy --domain :80 --admin-email <email>` (builds the deploy images first) |
 | Stop deploy stack              | `python scripts/compose_run.py deploy down` (never add `-v`)         |
 | Build a deploy image           | `docker build -f apps/<server|web>/deploy.Dockerfile -t armada-<server|web> .` |
+| Build the mail image           | `docker build -f infra/mail/Dockerfile -t armada-mail .`             |
+| Mail server tests              | `bash infra/mail/test/run.sh` (Docker running; about five minutes)  |
 | Run server natively            | `python apps/server/dev_run.py`                                      |
 | Run server natively (hot reload) | `python apps/server/dev_run.py --dev`                              |
 | Migrate the dev database       | `docker compose -f infra/dev/compose.yaml --env-file config/compose.dev.env run --rm --build migrate` (the dev stack also runs it on start) |
@@ -511,7 +514,7 @@ theme, so a hardcoded colour breaks someone else's brand. **Before writing UI, r
 | Build desktop installer        | `python apps/desktop/installer_run.py [--skip-build] [--smoke-test] [--dev-tools]` |
 | Install NSIS (Windows)         | `python scripts/install_nsis.py`                                     |
 | Run CI job locally             | `act -W .github/workflows/<file>.yml -j <job>` (Windows job: add `-P windows-latest=-self-hosted`) |
-| Lint deployment scripts        | `shellcheck infra/deploy/armada infra/deploy/*.sh`                   |
+| Lint deployment scripts        | `shellcheck infra/deploy/armada infra/deploy/*.sh infra/mail/rootfs/usr/local/bin/* infra/mail/test/*.sh` |
 | Assemble a release's files     | `bash infra/deploy/release.sh <preview\|release> <version> <owner/repo> <image owner> <dir>` |
 
 New frontend dependencies added for this branch:

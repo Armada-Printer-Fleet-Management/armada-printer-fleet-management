@@ -1,12 +1,13 @@
 # Builds the mail server image and runs its test suite: submission, mandatory TLS, DKIM, delivery
 # reports, hold mode and the container's lifecycle against two recipients' mail servers inside the
-# job. Nothing leaves the runner.
+# job, then the dev stack's Mailpit. Nothing leaves the runner.
 name: CI (mail)
 
 on:
   pull_request:
     paths:
       - infra/mail/**
+      - infra/dev/compose.yaml
       - .github/workflows/mail.ci.yml
   workflow_dispatch:
 

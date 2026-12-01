@@ -192,7 +192,7 @@ jobs:
         run: |
           set -euo pipefail
           declare -A pushed
-          for name in armada-server armada-web armada-release; do
+          for name in armada-server armada-web armada-mail armada-release; do
             repo="ghcr.io/$OWNER/$name-preview"
             docker push "$repo:$TAG"
             # GHCR shows an index's description only from the index's own annotations, and docker
@@ -206,7 +206,7 @@ jobs:
             pushed[$name]="$repo@$digest"
             echo "${name#armada-}=$repo@$digest" >> "$GITHUB_OUTPUT"
           done
-          for name in armada-server armada-web armada-release; do
+          for name in armada-server armada-web armada-mail armada-release; do
             repo="ghcr.io/$OWNER/$name-preview"
             # Copied in the registry, so the pointer keeps the annotated index and its digest.
             docker buildx imagetools create --prefer-index=false -t "$repo:$POINTER" "${pushed[$name]}"
@@ -233,6 +233,7 @@ jobs:
           SKIP: ${{ steps.existing.outputs.skip }}
           SERVER: ${{ steps.push.outputs.server }}
           WEB: ${{ steps.push.outputs.web }}
+          MAIL: ${{ steps.push.outputs.mail }}
         shell: bash
         run: |
           { echo "### Images $TAG"
@@ -244,6 +245,7 @@ jobs:
               echo
               echo "- \`$SERVER\`"
               echo "- \`$WEB\`"
+              echo "- \`$MAIL\`"
             else
               echo "Published: $PUBLISH"
             fi

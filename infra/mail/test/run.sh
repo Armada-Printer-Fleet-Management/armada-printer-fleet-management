@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The mail server's test suite. Builds the armada-mail image, starts it beside two recipients'
 # mail servers (one with TLS, one without), and checks submission, delivery, DKIM, delivery
-# reports, hold mode and the container's lifecycle. Needs Docker;
+# reports, hold mode and the container's lifecycle, then the dev stack's Mailpit. Needs Docker;
 # takes about five minutes, mostly waiting out the shortened queue lifetime.
 #
 #   bash infra/mail/test/run.sh
@@ -16,6 +16,8 @@ here=$(host_path "$(cd "$(dirname "$0")" && pwd)")
 repo=$(host_path "$(cd "$here/../../.." && pwd)")
 work="$here/work"
 compose=(docker compose -f "$here/compose.yaml")
+dev_compose=(docker compose -p armada-mail-test-dev -f "$repo/infra/dev/compose.yaml" --env-file "$work/dev.env")
+python_image=$(sed -n 's/^ *image: \(python:.*\)$/\1/p' "$here/compose.yaml")
 random_hex() { od -An -N"$1" -tx1 /dev/urandom | tr -d ' \n'; }
 
 # ── assertions ───────────────────────────────────────────────────────────────────────────────────
@@ -102,6 +104,9 @@ clear_work() {
 
 cleanup() {
   "${compose[@]}" --profile client down --volumes --remove-orphans >/dev/null 2>&1 || true
+  if [ -f "$work/dev.env" ]; then
+    "${dev_compose[@]}" down --volumes --remove-orphans >/dev/null 2>&1 || true
+  fi
   clear_work
 }
 trap cleanup EXIT
@@ -246,6 +251,35 @@ check "...and goes to the hold queue" queue_has_held
 sleep 20
 same "$(inbox_count recipient-tls)" "$delivered" "in hold, nothing is delivered"
 check "...and Postfix never connects to deliver it" not has_log 'to=<held@tls.test>.*relay='
+
+# ── the dev stack's Mailpit ──────────────────────────────────────────────────────────────────────
+
+# The dev compose file requires each of its settings, so each gets a throwaway value.
+grep -oE '\$\{[A-Z_]+:\?\}' "$repo/infra/dev/compose.yaml" | sort -u |
+  sed -E 's/\$\{([A-Z_]+):\?\}/\1=test/' >"$work/dev.env"
+dev_password=$(random_hex 16)
+sed -i "s/^MAIL_SERVER_PASSWORD=.*/MAIL_SERVER_PASSWORD=$dev_password/" "$work/dev.env"
+"${dev_compose[@]}" up --detach --wait --build mailpit >/dev/null 2>&1 ||
+  fail "the dev stack's Mailpit did not start"
+dev_volume=armada-mail-test-dev_mail_dev_tls
+dev_client() {
+  docker run --rm --network armada-mail-test-dev_default -v "$(host_path "$here/client.py"):/client.py:ro" \
+    -v "$dev_volume:/tls:ro" --entrypoint python "$python_image" /client.py "$@"
+}
+dev_send() {
+  dev_client send --host mailpit --port 1025 --cafile /tls/ca.crt --mail-from noreply@armada.test \
+    --to someone@example.org "$@"
+}
+same "$(dev_client plaintext --host mailpit --port 1025)" no-greeting "Mailpit gives a plaintext connection no greeting"
+same "$(dev_send --password wrong)" auth-failed "Mailpit refuses a wrong password"
+same "$(dev_send --password "$dev_password")" accepted "Mailpit accepts the dev login over TLS"
+fingerprints() {
+  docker run --rm -v "$dev_volume:/tls:ro" --entrypoint sh armada-mail:test -c \
+    'openssl x509 -noout -fingerprint -sha256 -in /tls/ca.crt; openssl x509 -noout -fingerprint -sha256 -in /tls/cert.pem'
+}
+first=$(fingerprints)
+"${dev_compose[@]}" up --detach --wait --force-recreate mailpit >/dev/null 2>&1
+same "$(fingerprints)" "$first" "the dev CA and certificate are kept when the dev stack starts again"
 
 echo
 echo "All $passed mail checks passed."

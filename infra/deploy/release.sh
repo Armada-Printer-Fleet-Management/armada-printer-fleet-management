@@ -20,7 +20,8 @@ deploy=$(cd "$(dirname "$0")" && pwd)
 
 mkdir -p "$out"
 cp "$deploy/compose.yaml" "$deploy/garage.toml" "$deploy/armada-realm.json" "$deploy/armada" \
-  "$deploy/systemd/armada-update.service" "$deploy/systemd/armada-update.timer" "$out/"
+  "$deploy/systemd/armada-update.service" "$deploy/systemd/armada-update.timer" \
+  "$deploy/systemd/armada-mail-cert.service" "$deploy/systemd/armada-mail-cert.timer" "$out/"
 sed -e "s|@ARMADA_CHANNEL@|$channel|g" \
   -e "s|@ARMADA_VERSION@|$version|g" \
   -e "s|@ARMADA_REPOSITORY@|$repository|g" \
@@ -38,6 +39,6 @@ migrations="$deploy/../../apps/server/migrations/versions"
 { grep -lE '^non_additive = True[[:space:]]*$' "$migrations"/*.py || true; } | wc -l | tr -d ' ' >"$out/SCHEMA_EPOCH"
 (
   cd "$out"
-  sha256sum compose.yaml garage.toml armada-realm.json armada armada-update.service armada-update.timer install.sh \
-    VERSION SCHEMA_EPOCH >SHA256SUMS
+  sha256sum compose.yaml garage.toml armada-realm.json armada armada-update.service armada-update.timer \
+    armada-mail-cert.service armada-mail-cert.timer install.sh VERSION SCHEMA_EPOCH >SHA256SUMS
 )
