@@ -1,7 +1,9 @@
 from functools import cached_property
 
+from connectrpc.code import Code
+from connectrpc.errors import ConnectError
 from core_domain.auth import User
-from core_domain.ddd import Page
+from core_domain.ddd import Page, ValueNotFound
 from core_domain.ids import UserId
 from proto_utils.gen.common.v1.page_pb2 import PageRequest
 from proto_utils.gen.id.v1 import user_id_pb2
@@ -46,3 +48,14 @@ class ApplicationServerUsers(ApplicationServerClient[UserId, user_id_pb2.UserId]
             [self._mapper.to_entity(user) for user in response.users],
             response.page.next_page_token,
         )
+
+    def user_by_identity_provider_ref(self, identity_provider_ref: str) -> User:
+        request = GetUserRequest(identity_provider_ref=identity_provider_ref)
+        try:
+            with self._server_errors_as_domain():
+                response = self._client.get_user(request)
+        except ConnectError as error:
+            if error.code is Code.NOT_FOUND:
+                raise ValueNotFound("user", "identity provider reference") from error
+            raise
+        return self._mapper.to_entity(response.user)

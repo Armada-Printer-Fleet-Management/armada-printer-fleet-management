@@ -28,3 +28,7 @@ class UserRepository(AbstractReadRepository[UserId, User]):
 
     @abstractmethod
     def page(self, page_size: int, page_token: str) -> Page[User]: ...
+
+    @abstractmethod
+    def user_by_identity_provider_ref(self, identity_provider_ref: str) -> User:
+        """The user the identity provider knows by this subject. Raises ValueNotFound."""

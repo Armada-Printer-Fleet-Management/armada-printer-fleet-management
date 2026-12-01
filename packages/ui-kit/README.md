@@ -93,6 +93,20 @@ function People({ rows }: { rows?: React.ReactNode }) {
 }
 ```
 
+Both apps draw their navigation with `NavRail` and put `AccountMenu` in its profile slot. The app
+passes its router's link, its routes and the account it loaded:
+
+```tsx
+import { AccountMenu, NavRail } from '@armada/ui-kit';
+import { NavLink } from 'react-router';
+
+<NavRail
+  link={NavLink}
+  items={routes}
+  profile={<AccountMenu account={account} onLogIn={logIn} onLogOut={logOut} onOpen={reload} />}
+/>;
+```
+
 The applications import `@armada/ui-kit/styles.css` after Tailwind and declare the workspace
 dependency as `"@armada/ui-kit": "workspace:*"`.
 

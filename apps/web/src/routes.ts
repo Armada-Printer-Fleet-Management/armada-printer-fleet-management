@@ -5,7 +5,7 @@ import {
   PrinterIcon,
 } from '@armada/ui-kit';
 
-// `nav` places a route in the sidebar: `main` for the main list and `none` for routes reached
+// `nav` places a route in the nav rail: `main` for the main list and `none` for routes reached
 // another way.
 export const routePaths = {
   home: { path: '/', label: 'Home', nav: 'main', icon: HomeIcon },

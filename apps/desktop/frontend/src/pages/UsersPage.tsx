@@ -2,7 +2,6 @@ import * as React from 'react';
 import { timestampDate } from '@bufbuild/protobuf/wkt';
 import {
   Badge,
-  BadgeTone,
   type RequestFailure,
   Table,
   TableBody,
@@ -12,46 +11,23 @@ import {
   TableRow,
   TableSkeleton,
   TableSkeletonRows,
+  type UserLabel,
   Pagination,
   cn,
   pageWindow,
   requestFailureMessage,
+  roleBadge,
+  statusBadge,
   useTableColumns,
 } from '@armada/ui-kit';
 import { type User, UserRole, UserStatus } from '../gen/auth/v1/user_pb';
 import { listUsers } from '../ipc/user';
+import { ipcFailure } from '../lib/ipc-failure';
 import { routePaths } from '../routes';
 
-const ROLE_LABELS: Record<UserRole, string> = {
-  [UserRole.UNSPECIFIED]: 'Unknown',
-  [UserRole.GUEST]: 'Guest',
-  [UserRole.STUDENT]: 'Student',
-  [UserRole.STAFF]: 'Staff',
-  [UserRole.ADMIN]: 'Admin',
-};
-
-const STATUS_LABELS: Record<UserStatus, string> = {
-  [UserStatus.UNSPECIFIED]: 'Unknown',
-  [UserStatus.ACTIVE]: 'Active',
-  [UserStatus.SUSPENDED]: 'Suspended',
-  [UserStatus.DELETED]: 'Deleted',
-};
-
-// Only admins stand out: they can change the system and everyone in it.
-const ROLE_TONES: Record<UserRole, BadgeTone> = {
-  [UserRole.UNSPECIFIED]: BadgeTone.ERROR,
-  [UserRole.GUEST]: BadgeTone.NEUTRAL,
-  [UserRole.STUDENT]: BadgeTone.NEUTRAL,
-  [UserRole.STAFF]: BadgeTone.NEUTRAL,
-  [UserRole.ADMIN]: BadgeTone.INFO,
-};
-
-const STATUS_TONES: Record<UserStatus, BadgeTone> = {
-  [UserStatus.UNSPECIFIED]: BadgeTone.ERROR,
-  [UserStatus.ACTIVE]: BadgeTone.SUCCESS,
-  [UserStatus.SUSPENDED]: BadgeTone.ERROR,
-  [UserStatus.DELETED]: BadgeTone.NEUTRAL,
-};
+function LabelBadge({ label, tone }: UserLabel) {
+  return <Badge tone={tone}>{label}</Badge>;
+}
 
 const COLUMNS: readonly TableColumn[] = [
   { id: 'name', label: 'Name', width: 20, minWidth: 120 },
@@ -77,16 +53,6 @@ type State =
   | { kind: 'loading'; move: PageMove }
   | { kind: 'failed'; failure: RequestFailure; move: PageMove }
   | { kind: 'loaded' };
-
-// The backend's exception class name arrives as the error's name.
-function classifyFailure(error: unknown): RequestFailure {
-  if (!(error instanceof Error)) return 'other';
-  if (error.name === 'SignInRequired') return 'signed-out';
-  if (error.name === 'Unavailable' || error.name === 'ServerNotConfigured') {
-    return 'unreachable';
-  }
-  return 'other';
-}
 
 function lastSignIn(user: User): string {
   return user.lastLoginAt
@@ -147,7 +113,7 @@ export function UsersPage() {
           setState({ kind: 'loaded' });
         })
         .catch((error: unknown) => {
-          setState({ kind: 'failed', failure: classifyFailure(error), move });
+          setState({ kind: 'failed', failure: ipcFailure(error), move });
         });
     },
     [loadUntil],
@@ -246,14 +212,10 @@ export function UsersPage() {
                     {user.email}
                   </TableCell>
                   <TableCell>
-                    <Badge tone={ROLE_TONES[user.role]}>
-                      {ROLE_LABELS[user.role]}
-                    </Badge>
+                    <LabelBadge {...roleBadge(UserRole, user.role)} />
                   </TableCell>
                   <TableCell>
-                    <Badge tone={STATUS_TONES[user.status]}>
-                      {STATUS_LABELS[user.status]}
-                    </Badge>
+                    <LabelBadge {...statusBadge(UserStatus, user.status)} />
                   </TableCell>
                   <TableCell>{lastSignIn(user)}</TableCell>
                 </TableRow>
