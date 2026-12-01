@@ -1,0 +1,171 @@
+#!/usr/bin/env bash
+# One-off setup commands, run in a throwaway container with --network none by armada and by
+# scripts/compose_run.py. They write to the host directories mounted at:
+#
+#   /ca       the private CA. Mounted only for these commands, never into the running mail server.
+#   /out      what the mail server reads: tls/, dkim/, dovecot-passwd
+#   /clients  what mail clients read: ca.crt
+#
+# Every command keeps what already exists, so running one again changes nothing.
+#
+#   mail-setup init           CA (10 years), Postfix certificate, DKIM key; needs MAIL_DOMAIN
+#   mail-setup passwd         adds logins read from stdin, one "login password" per line
+#   mail-setup renew          reissues the certificate when under 30 days are left
+#   mail-setup replace-ca     a new CA and certificate; every client must take the new ca.crt
+#   mail-setup expiry         prints the certificate's expiry, in UTC
+#   mail-setup dkim-record    prints the DKIM DNS record's value
+#   mail-setup dev-cert       the dev stack's Mailpit certificate and login, in /tls
+#
+# MAIL_CERT_DAYS sets the certificate's lifetime (default 365); tests set it short.
+set -euo pipefail
+
+SELECTOR=armada
+CERT_HOST=postfix
+CA_DAYS=3650
+CERT_DAYS=${MAIL_CERT_DAYS:-365}
+RENEW_SECONDS=$((30 * 24 * 3600))
+
+say() { printf 'mail-setup: %s\n' "$*"; }
+die() {
+  printf 'mail-setup: %s\n' "$*" >&2
+  exit 1
+}
+
+need_dir() { [ -d "$1" ] || die "$1 is not mounted"; }
+
+make_ca() {
+  local dir=$1
+  [ -s "$dir/ca.key" ] && [ -s "$dir/ca.crt" ] && return 0
+  (umask 077 && openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$dir/ca.key")
+  openssl req -x509 -new -key "$dir/ca.key" -sha256 -days "$CA_DAYS" -subj "/CN=Armada mail CA" \
+    -addext "basicConstraints=critical,CA:TRUE,pathlen:0" \
+    -addext "keyUsage=critical,keyCertSign,cRLSign" -out "$dir/ca.crt"
+  chmod 0644 "$dir/ca.crt"
+  say "created the mail CA"
+}
+
+# Issues a server certificate for a host name, signed by the CA in the given directory.
+issue_cert() {
+  local ca=$1 out=$2 host=$3 days=$4 tmp
+  tmp=$(mktemp -d)
+  (umask 077 && openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$tmp/key.pem")
+  openssl req -new -key "$tmp/key.pem" -subj "/CN=$host" -out "$tmp/req.pem"
+  printf 'subjectAltName=DNS:%s\nbasicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth\n' \
+    "$host" >"$tmp/ext.cnf"
+  openssl x509 -req -in "$tmp/req.pem" -CA "$ca/ca.crt" -CAkey "$ca/ca.key" -CAcreateserial \
+    -CAserial "$tmp/ca.srl" -days "$days" -sha256 -extfile "$tmp/ext.cnf" -out "$tmp/cert.pem" 2>/dev/null
+  install -d -m 0755 "$out"
+  install -m 0600 "$tmp/key.pem" "$out/key.pem"
+  install -m 0644 "$tmp/cert.pem" "$out/cert.pem"
+  rm -rf "$tmp"
+}
+
+publish_ca() {
+  install -m 0644 /ca/ca.crt /clients/ca.crt
+}
+
+cmd_init() {
+  [ -n "${MAIL_DOMAIN:-}" ] || die "MAIL_DOMAIN is not set"
+  need_dir /ca
+  need_dir /out
+  need_dir /clients
+  make_ca /ca
+  if [ ! -s /out/tls/cert.pem ] || [ ! -s /out/tls/key.pem ]; then
+    issue_cert /ca /out/tls "$CERT_HOST" "$CERT_DAYS"
+    say "issued the mail server's certificate"
+  fi
+  publish_ca
+  if [ ! -s "/out/dkim/$SELECTOR.private" ]; then
+    install -d -m 0700 /out/dkim
+    opendkim-genkey -b 2048 -h sha256 -d "$MAIL_DOMAIN" -s "$SELECTOR" -D /out/dkim
+    chmod 0600 "/out/dkim/$SELECTOR.private"
+    say "created the DKIM key"
+  fi
+}
+
+# Adds each login not already in the file. Only the SHA512-CRYPT hash is written.
+cmd_passwd() {
+  need_dir /out
+  local file=/out/dovecot-passwd login password hash
+  [ -f "$file" ] || (umask 077 && : >"$file")
+  while read -r login password; do
+    # Input from Windows may end its lines with \r, which would otherwise be hashed as part of
+    # the password.
+    password=${password%$'\r'}
+    [ -n "$login" ] || continue
+    [[ $login =~ ^[a-z][a-z0-9-]*$ ]] || die "'$login' is not a valid login name"
+    [ -n "$password" ] || die "no password given for $login"
+    grep -q "^$login:" "$file" && continue
+    hash=$(printf '%s' "$password" | openssl passwd -6 -stdin)
+    printf '%s:%s\n' "$login" "$hash" >>"$file"
+    say "added the $login login"
+  done
+  chmod 0600 "$file"
+}
+
+cmd_renew() {
+  need_dir /ca
+  need_dir /out
+  if openssl x509 -checkend "$RENEW_SECONDS" -noout -in /out/tls/cert.pem >/dev/null 2>&1; then
+    say "the certificate is valid for more than 30 days; nothing to do"
+    return 0
+  fi
+  issue_cert /ca /out/tls "$CERT_HOST" "$CERT_DAYS"
+  say "renewed the mail server's certificate"
+}
+
+cmd_replace_ca() {
+  need_dir /ca
+  need_dir /out
+  need_dir /clients
+  rm -f /ca/ca.key /ca/ca.crt /out/tls/cert.pem /out/tls/key.pem
+  make_ca /ca
+  issue_cert /ca /out/tls "$CERT_HOST" "$CERT_DAYS"
+  publish_ca
+  say "replaced the CA and the mail server's certificate"
+}
+
+cmd_expiry() {
+  local end
+  end=$(openssl x509 -enddate -noout -in /out/tls/cert.pem) || die "no certificate in /out/tls"
+  date -u -d "${end#notAfter=}" +%Y-%m-%dT%H:%M:%SZ
+}
+
+# opendkim-genkey writes the record as a quoted, multi-line zone-file entry; DNS consoles want the
+# value on one line.
+cmd_dkim_record() {
+  local file="/out/dkim/$SELECTOR.txt"
+  [ -s "$file" ] || die "no DKIM key in /out/dkim"
+  tr -d '\n' <"$file" | sed -E 's/^[^(]*\(//; s/\).*$//; s/"[[:space:]]*"//g; s/"//g; s/[[:space:]]+/ /g; s/^ //; s/ $//'
+  echo
+}
+
+# The dev stack's Mailpit: its own CA, a certificate for its host name, and one login.
+cmd_dev_cert() {
+  need_dir /tls
+  local host=${MAILPIT_HOST:-mailpit}
+  [ -n "${DEV_MAIL_PASSWORD:-}" ] || die "DEV_MAIL_PASSWORD is not set"
+  make_ca /tls
+  if [ ! -s /tls/cert.pem ]; then
+    issue_cert /tls /tls "$host" "$CA_DAYS"
+    say "issued the dev mail certificate for $host"
+  fi
+  # Mailpit runs as its own user, so it must be able to read its key and login file.
+  chmod 0644 /tls/key.pem
+  if [ ! -s /tls/auth ]; then
+    printf 'server:%s\n' "$(printf '%s' "$DEV_MAIL_PASSWORD" | openssl passwd -6 -stdin)" >/tls/auth
+    say "wrote the dev mail login"
+  fi
+  chmod 0644 /tls/auth
+}
+
+case "${1:-}" in
+  init) cmd_init ;;
+  passwd) cmd_passwd ;;
+  renew) cmd_renew ;;
+  replace-ca) cmd_replace_ca ;;
+  expiry) cmd_expiry ;;
+  dkim-record) cmd_dkim_record ;;
+  dev-cert) cmd_dev_cert ;;
+  *) die "usage: mail-setup init|passwd|renew|replace-ca|expiry|dkim-record|dev-cert" ;;
+esac

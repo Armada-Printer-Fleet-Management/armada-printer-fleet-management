@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Sends one test email through the full path: a TLS connection to the submission port, checked
+# against the stack's CA, a login, then Postfix's own delivery. Run by `armada mail test` in a
+# throwaway container on the stack's network.
+#
+#   MAIL_CLI_PASSWORD=... mail-send-test <recipient> <from address> [host]
+set -euo pipefail
+
+recipient=${1:?usage: mail-send-test <recipient> <from address> [host]}
+from=${2:?usage: mail-send-test <recipient> <from address> [host]}
+host=${3:-postfix}
+[ -n "${MAIL_CLI_PASSWORD:-}" ] || {
+  echo "mail-send-test: MAIL_CLI_PASSWORD is not set" >&2
+  exit 1
+}
+
+message=$(mktemp)
+cat >"$message" <<EOF
+From: Armada <$from>
+To: <$recipient>
+Subject: Armada test email
+Date: $(date -R)
+Message-ID: <test-$(date +%s)-$$@${from#*@}>
+
+This is a test email from Armada's mail server. If you can read it, sending works.
+EOF
+
+# The password goes through a netrc file rather than the command line, where ps would show it.
+netrc=$(mktemp)
+printf 'machine %s login cli password %s\n' "$host" "$MAIL_CLI_PASSWORD" >"$netrc"
+
+curl --silent --show-error --fail --ssl-reqd --tlsv1.2 --cacert /clients/ca.crt \
+  --netrc-file "$netrc" --url "smtps://$host:465" \
+  --mail-from "$from" --mail-rcpt "$recipient" --upload-file "$message"
+rm -f "$message" "$netrc"
+echo "mail-send-test: accepted by $host for $recipient"

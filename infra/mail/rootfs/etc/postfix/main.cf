@@ -1,0 +1,59 @@
+# Send-only Postfix for Armada. The entrypoint fills in the site's names with postconf -e at every
+# start; everything else here is fixed. Clients reach Postfix only through submissions (465) in
+# master.cf: there is no port 25 listener, so nothing from outside the stack can send or deliver.
+compatibility_level = 3.10
+biff = no
+append_dot_mydomain = no
+disable_vrfy_command = yes
+smtpd_banner = $myhostname ESMTP
+
+# Nothing is delivered locally except the reports address, routed by transport_maps below.
+mydestination =
+mynetworks =
+local_recipient_maps =
+inet_protocols = ipv4
+
+# Containers have no syslog daemon for Postfix, so it logs straight to the container's output.
+maillog_file = /dev/stdout
+
+# ── submission: TLS and a login before anything is accepted ─────────────────────────────────────
+smtpd_tls_cert_file = /run/armada-mail/tls/cert.pem
+smtpd_tls_key_file = /run/armada-mail/tls/key.pem
+smtpd_tls_protocols = >=TLSv1.2
+smtpd_tls_mandatory_protocols = >=TLSv1.2
+smtpd_tls_auth_only = yes
+smtpd_sasl_security_options = noanonymous
+smtpd_sasl_type = dovecot
+smtpd_sasl_path = private/auth
+smtpd_sender_login_maps = texthash:/etc/postfix/sender_logins
+smtpd_relay_restrictions = permit_sasl_authenticated, reject
+smtpd_sender_restrictions = reject_sender_login_mismatch, permit_sasl_authenticated, reject
+# The reports Maildir must only ever hold Postfix's own delivery reports.
+smtpd_recipient_restrictions = check_recipient_access texthash:/etc/postfix/reports_recipient,
+  permit_sasl_authenticated, reject
+
+# OpenDKIM signs every submitted message. If it is down, mail waits rather than going unsigned.
+smtpd_milters = unix:/var/spool/postfix/opendkim/opendkim.sock
+non_smtpd_milters =
+milter_default_action = tempfail
+
+# ── delivery: always over TLS, and reported back through delivery status notifications ──────────
+smtp_tls_security_level = encrypt
+smtp_tls_loglevel = 1
+smtp_tls_CAfile = /etc/ssl/certs/ca-certificates.crt
+# A recipient server that supports DSN would otherwise send the success report itself, to the
+# return address's domain, which this stack cannot receive. Ignoring its support makes Postfix
+# report the moment that server accepts the message.
+smtp_discard_ehlo_keywords = dsn
+maximal_queue_lifetime = 4h
+bounce_queue_lifetime = 4h
+# Delay reports are sent only once mail has waited this long.
+delay_warning_time = 15m
+
+# ── routing: reports into the Maildir; everything else for the stack's own addresses is dropped ─
+transport_maps = texthash:/etc/postfix/transport
+virtual_mailbox_base = /var/mail
+virtual_mailbox_maps = texthash:/etc/postfix/reports_mailbox
+virtual_uid_maps = static:2525
+virtual_gid_maps = static:2525
+virtual_minimum_uid = 1000
