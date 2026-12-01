@@ -1,0 +1,26 @@
+# Builds the mail server image and runs its test suite: submission, mandatory TLS, DKIM, delivery
+# reports, hold mode and the container's lifecycle against two recipients' mail servers inside the
+# job. Nothing leaves the runner.
+name: CI (mail)
+
+on:
+  pull_request:
+    paths:
+      - infra/mail/**
+      - .github/workflows/mail.ci.yml
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  mail:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: shellcheck infra/mail/rootfs/usr/local/bin/* infra/mail/test/*.sh
+      - run: bash infra/mail/test/run.sh

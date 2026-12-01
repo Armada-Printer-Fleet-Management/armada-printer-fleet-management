@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Healthy when mail is not enabled, or when every mail process is running and Postfix answers.
+set -euo pipefail
+RUN=/run/armada-mail
+
+[ -e "$RUN/off" ] && exit 0
+# postfix status would log a line on every check, so Postfix's master is checked by its pid file.
+for pidfile in "$RUN/syslogd.pid" "$RUN/opendkim.pid" "$RUN/dovecot.pid" "$RUN/postfix.pid" \
+  /var/spool/postfix/pid/master.pid; do
+  pid=$(tr -d ' ' <"$pidfile" 2>/dev/null) || exit 1
+  kill -0 "$pid" 2>/dev/null || exit 1
+done
