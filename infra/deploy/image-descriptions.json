@@ -1,5 +1,6 @@
 {
   "armada-server": "The Armada server: the API behind the web and desktop apps.",
   "armada-web": "The Armada web app, served by Caddy with automatic HTTPS.",
+  "armada-mail": "The Armada mail server: sends email over TLS, signed with DKIM.",
   "armada-release": "The files that install and update an Armada testing or staging machine."
 }
