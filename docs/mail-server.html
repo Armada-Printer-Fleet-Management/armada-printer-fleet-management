@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Mail server</title>
+    <link rel="stylesheet" href="shared/docs.css" />
+  </head>
+  <body data-depth="0">
+    <div class="layout">
+      <nav></nav>
+      <main>
+        <h1>Mail server</h1>
+        <p class="lede">
+          How Armada sends email from its own stack: the path a message takes,
+          what keeps it private on the way, and how a site goes from no mail to
+          delivering it.
+        </p>
+
+        <h2 id="why">Why a mail server of our own</h2>
+        <p>
+          Armada emails people about their prints. A site's own mail system
+          would tie every deployment to one organisation's accounts and rules, so
+          the deploy stack carries a small mail server of its own, the
+          <code>postfix</code> service. It only sends. Nothing on the internet
+          can connect to it, and it never receives mail for anyone.
+        </p>
+        <p>
+          Security came first in its design. Every hop a message takes is
+          encrypted, every client has to log in, and a client may only send as
+          the address it was given.
+        </p>
+
+        <h2 id="path">The path of one message</h2>
+        <p>
+          A client inside the stack, such as the application server, connects on
+          port 465. TLS starts with the first byte, so nothing, not even the
+          login, ever crosses the network in plain text. Once the client has
+          logged in and its sender address has been checked, the message is
+          signed with the site's DKIM key and queued. Postfix then looks up the
+          recipient's mail server and delivers over TLS. A recipient server that
+          offers no TLS gets nothing: the message waits in the queue and is
+          returned after four hours.
+        </p>
+
+        <figure class="diagram">
+          <svg viewBox="0 0 760 300" width="100%" role="img"
+               aria-label="Inside the stack, a client such as the application server connects to the mail server on port 465 with TLS and a login. Inside the mail container, Dovecot checks the login, OpenDKIM signs the message, and Postfix queues it. Postfix delivers to the recipient's mail server over the internet, only over TLS. Delivery reports come back to the mail server and are stored in the reports mailbox.">
+            <defs>
+              <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M0,0 L10,5 L0,10 z" class="arrowhead" />
+              </marker>
+              <marker id="arrow-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M0,0 L10,5 L0,10 z" class="arrowhead-muted" />
+              </marker>
+            </defs>
+
+            <text x="20" y="22" class="label-muted">inside the stack (compose network)</text>
+            <rect x="10" y="30" width="535" height="250" rx="10" class="box-future" />
+
+            <rect x="30" y="70" width="150" height="60" rx="8" class="box" />
+            <text x="105" y="94" text-anchor="middle" font-size="12">Application server</text>
+            <text x="105" y="112" text-anchor="middle" class="label-muted">or armada mail test</text>
+
+            <path d="M180,100 L246,100" class="flow" />
+            <text x="213" y="88" text-anchor="middle" class="label-muted">:465</text>
+            <text x="213" y="124" text-anchor="middle" class="label-muted">TLS + login</text>
+
+            <rect x="250" y="50" width="280" height="210" rx="8" class="box-accent" />
+            <text x="390" y="70" text-anchor="middle" font-size="12" class="label-title">postfix service</text>
+
+            <rect x="268" y="82" width="116" height="44" rx="6" class="box" />
+            <text x="326" y="101" text-anchor="middle" font-size="12">Dovecot</text>
+            <text x="326" y="117" text-anchor="middle" class="label-muted">checks the login</text>
+
+            <rect x="396" y="82" width="116" height="44" rx="6" class="box" />
+            <text x="454" y="101" text-anchor="middle" font-size="12">OpenDKIM</text>
+            <text x="454" y="117" text-anchor="middle" class="label-muted">signs the message</text>
+
+            <rect x="268" y="142" width="244" height="44" rx="6" class="box" />
+            <text x="390" y="161" text-anchor="middle" font-size="12">Postfix</text>
+            <text x="390" y="177" text-anchor="middle" class="label-muted">checks the sender, queues, delivers</text>
+            <path d="M326,142 L326,130" class="flow-muted" />
+            <path d="M454,142 L454,130" class="flow-muted" />
+
+            <rect x="268" y="202" width="244" height="44" rx="6" class="box" />
+            <text x="390" y="221" text-anchor="middle" font-size="12">Reports mailbox</text>
+            <text x="390" y="237" text-anchor="middle" class="label-muted">delivery reports only</text>
+
+            <rect x="600" y="130" width="140" height="70" rx="8" class="external" />
+            <text x="670" y="157" text-anchor="middle" font-size="12">Recipient's</text>
+            <text x="670" y="173" text-anchor="middle" font-size="12">mail server</text>
+            <text x="670" y="190" text-anchor="middle" class="label-muted">on the internet</text>
+
+            <path d="M512,158 L596,158" class="flow" />
+            <text x="571" y="148" text-anchor="middle" class="label-muted">TLS only</text>
+            <path d="M600,188 C560,215 545,224 516,224" class="flow-return" />
+            <text x="578" y="238" text-anchor="middle" class="label-muted">report</text>
+          </svg>
+          <figcaption>
+            One container, three programs. Port 465 is reachable only from inside
+            the stack, and the only connections leaving it go out to recipients
+            over TLS.
+          </figcaption>
+        </figure>
+
+        <p>
+          Recipients judge mail by where it comes from. The DNS records the site
+          publishes, SPF, DKIM and DMARC, together with the machine's reverse
+          DNS, tell them this machine may send for the mail domain and that the
+          signature is genuine. Without them, a recipient is free to refuse the
+          mail or file it as spam.
+        </p>
+
+        <h2 id="states">Off, held, delivering</h2>
+        <p>
+          A site moves through three states, and only an operator moves it
+          forward. A freshly installed or updated site has mail
+          <strong>off</strong>. The mail container still runs and reports
+          healthy, so an update made by an older version of
+          <code>armada</code>, which knows nothing about mail, still succeeds.
+        </p>
+        <p>
+          Setting a mail domain turns mail on in <strong>hold</strong>. Messages
+          are accepted, checked and signed as usual, then kept on the machine
+          rather than sent, so a site can test the whole path before its DNS is
+          ready, without sending a single message it cannot stand behind. Only
+          then does the operator switch to <strong>deliver</strong>.
+        </p>
+
+        <figure class="diagram">
+          <svg viewBox="0 0 760 150" width="100%" role="img"
+               aria-label="Mail starts off. Setting a mail domain creates the keys, certificates and logins, and turns mail on in hold, where messages are accepted and kept but never sent. After the DNS records are published and a test email is held, the operator switches to deliver, and messages are sent.">
+            <defs>
+              <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M0,0 L10,5 L0,10 z" class="arrowhead" />
+              </marker>
+            </defs>
+
+            <rect x="20" y="40" width="170" height="64" rx="8" class="box" />
+            <text x="105" y="66" text-anchor="middle" font-size="12" class="label-title">Off</text>
+            <text x="105" y="86" text-anchor="middle" class="label-muted">accepts nothing</text>
+
+            <path d="M190,72 L286,72" class="flow" />
+            <text x="238" y="60" text-anchor="middle" class="label-muted">set a mail domain</text>
+            <text x="238" y="94" text-anchor="middle" class="label-muted">creates the keys</text>
+
+            <rect x="290" y="40" width="170" height="64" rx="8" class="box-accent" />
+            <text x="375" y="66" text-anchor="middle" font-size="12" class="label-title">Hold</text>
+            <text x="375" y="86" text-anchor="middle" class="label-muted">accepts, keeps, never sends</text>
+
+            <path d="M460,72 L566,72" class="flow" />
+            <text x="513" y="60" text-anchor="middle" class="label-muted">DNS published,</text>
+            <text x="513" y="94" text-anchor="middle" class="label-muted">test email held</text>
+
+            <rect x="570" y="40" width="170" height="64" rx="8" class="box-accent" />
+            <text x="655" y="66" text-anchor="middle" font-size="12" class="label-title">Deliver</text>
+            <text x="655" y="86" text-anchor="middle" class="label-muted">sends to recipients</text>
+          </svg>
+          <figcaption>
+            Each step is a deliberate operator action. The commands are in
+            <code>infra/deploy/README.md</code>, under <em>Email</em>.
+          </figcaption>
+        </figure>
+
+        <h2 id="secrets">Keys, certificates and logins</h2>
+        <p>
+          The stack has its own private certificate authority, used only for
+          mail. It signs the mail server's certificate, and every client trusts
+          that CA alone, so a client knows it is talking to this stack's mail
+          server and nothing else. The server's certificate lasts a year and
+          renews itself a month before it ends. The CA lasts ten years.
+        </p>
+        <p>
+          Everything is generated on the host by short-lived setup containers
+          that have no network. The CA's private key never enters a running
+          container. The mail server gets its own certificate, key and DKIM key
+          read-only, and clients get only the CA's certificate. So a compromised
+          mail server could not issue a certificate any client would trust.
+        </p>
+        <p>
+          Logins are long random passwords. The mail server stores only their
+          hashes, and each login may send from one address only.
+        </p>
+
+        <h2 id="reports">Delivery reports</h2>
+        <p>
+          Accepting a message is not the same as delivering it. To learn what
+          happened, a sender asks for a delivery report when it submits. When the
+          recipient's server takes the message, the report says it was delivered;
+          if delivery is slow or fails, the report says that instead. Reports
+          come back to the reports address and land in a mailbox shared with the
+          rest of the stack.
+        </p>
+        <p>
+          Nothing else can reach that mailbox. Clients cannot send to it, and
+          other bounces and notices addressed to the stack are thrown away, so
+          everything in it is a genuine report from our own mail server.
+          Reading the reports and marking a message delivered is not built
+          yet.
+        </p>
+
+        <h2 id="processes">Inside the container</h2>
+        <p>
+          Postfix, OpenDKIM and Dovecot run side by side, with a small log
+          forwarder because OpenDKIM can only log through syslog. If any one of
+          them stops, the whole container stops and Docker restarts it, so a
+          half-working mail server never stays up. Queued mail sits in a volume,
+          so it survives the restart and is sent once the container is back.
+        </p>
+
+        <h2 id="development">On the development stack</h2>
+        <p>
+          The development stack has no real mail server. Mailpit stands in for
+          it: it catches every message and shows it in a web inbox, and sends
+          nothing on. It still demands TLS and a login, so code written against
+          it connects exactly as it would to the real one.
+        </p>
+
+        <div class="callout">
+          <p>
+            <strong>Still growing.</strong> The mail server is in place, but the
+            application server does not send through it yet. It is given the
+            connection details and the CA, and nothing else. This page will
+            change as sending and delivery tracking are built.
+          </p>
+        </div>
+
+        <section class="ai-statement">
+          <h2>AI Use Statement</h2>
+          <dl>
+            <dt>Tool</dt>
+            <dd>Claude Code (Opus 5.5)</dd>
+            <dt>Mode</dt>
+            <dd>Local</dd>
+            <dt>Output</dt>
+            <dd>drafted this page and its diagrams from the mail image, the deploy stack and the <code>armada</code> mail commands</dd>
+            <dt>Data</dt>
+            <dd>none</dd>
+            <dt>Verified</dt>
+            <dd class="unfilled">Not yet verified by a developer.</dd>
+          </dl>
+          <p>
+            Required by the project's
+            <a href="../.integrity/POLICY.md">AI use policy</a>. The
+            verification field is written by a developer, never by an agent.
+          </p>
+        </section>
+      </main>
+    </div>
+    <script src="shared/nav.js"></script>
+  </body>
+</html>

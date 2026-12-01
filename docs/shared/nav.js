@@ -32,6 +32,10 @@ const SECTIONS = [
     ],
   },
   {
+    title: "Deployment",
+    links: [{ href: "mail-server.html", text: "Mail server" }],
+  },
+  {
     title: "Design",
     links: [
       { href: "data-management-choices.html", text: "Data management choices" },

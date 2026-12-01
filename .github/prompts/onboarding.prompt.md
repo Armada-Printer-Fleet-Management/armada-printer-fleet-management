@@ -306,11 +306,12 @@ If `infra/dev/compose.yaml` exists, start it with the Docker daemon running:
 python scripts/compose_run.py dev
 ```
 
-This builds and starts the server and web app with live reload, plus Postgres, Garage and
-Keycloak, and stays in the foreground following the logs, so run it in the background. It copies
-in the generated code from step 5. Wait until `docker compose -p armada-dev ps` shows `db`,
-`garage-s3-storage`, `keycloak-db`, `keycloak`, `server` and `web` healthy. Keycloak is the
-slowest to start, so allow it a minute or two.
+This builds and starts the server and web app with live reload, plus Postgres, Garage, Keycloak
+and Mailpit, and stays in the foreground following the logs, so run it in the background. It copies
+in the generated code from step 5, and builds the deploy stack's mail image to create Mailpit's
+certificate. Wait until `docker compose -p armada-dev ps` shows `db`, `garage-s3-storage`,
+`keycloak-db`, `keycloak`, `mailpit`, `server` and `web` healthy. Keycloak is the slowest to
+start, so allow it a minute or two.
 
 The stack migrates the database itself: its one-shot `migrate` service applies
 `apps/server/migrations/` and seeds the development data (`apps/server/dev_seed.py`) before the
@@ -384,6 +385,7 @@ Skip this step if `--skip-app` was passed.
 | Server | `infra/dev/compose.yaml` exists | Already running from step 7: `http://127.0.0.1:8000`; check `/api/health_check`. If Docker can't run, `python apps/server/dev_run.py` is the native fallback; set the `FILE_STORE_*`, `DB_*`, `AUTH_*` and `IDENTITY_*` variables from `apps/server/README.md` ("Running natively") first. Without the dev stack's Garage, Postgres or Keycloak the server still starts, but its dependency check reports `file_storage`, `database`, or `identity_provider` and `identity_provider_accounts`, as `fail` |
 | Web | `infra/dev/compose.yaml` exists | Already running from step 7: `http://127.0.0.1:5174` |
 | Keycloak | `infra/dev/compose.yaml` exists | Already running from step 7: the admin console is `http://localhost:5174/auth/admin`, signing in with `KEYCLOAK_ADMIN_USERNAME` and `KEYCLOAK_ADMIN_PASSWORD` from `config/compose.dev.env`. Always use it through 5174, not its debug port 8080; see `infra/dev/README.md` |
+| Mailpit | `infra/dev/compose.yaml` exists | Already running from step 7: every email the dev stack sends shows at `http://localhost:8025`. Its SMTP port, `localhost:1025`, needs TLS and the login `server` / `MAIL_SERVER_PASSWORD` from `config/compose.dev.env`; see `infra/dev/README.md` |
 | Desktop | `apps/desktop/backend/pyproject.toml` exists | `python apps/desktop/dev_run.py` |
 
 `python apps/desktop/dev_run.py --dev` is the desktop's hot-reload alternative, not needed for

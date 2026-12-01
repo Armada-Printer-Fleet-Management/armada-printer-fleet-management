@@ -107,9 +107,10 @@ packages/                  shared code, used by more than one app
   sample-prints/           real model and G-code files in Git LFS: bundled/ models ship in the apps, test/ never does
 plugins/                   L3: adapters (auth-oidc, identity-local, s3-file-store, theme-default)
 infra/
-  dev/                     local development stack: server, web, Postgres, Garage, Keycloak
+  dev/                     local development stack: server, web, Postgres, Garage, Keycloak, Mailpit
   test/                    the server's integration test dependencies: Postgres, Garage, Keycloak
   deploy/                  the stack every deployed machine runs, and its installer and armada command
+  mail/                    the deploy stack's send-only mail server image (Postfix, OpenDKIM, Dovecot)
 config/                    deployment configuration; gitignored except *.example.* files
 docs/                      human documentation site: why and pictures (see the Docs map)
 scripts/                   repository tooling: codegen, agent config sync, audit export, installers
