@@ -13,6 +13,7 @@ from core_domain.ddd import (
     InvalidValue,
     RuleViolation,
     Unavailable,
+    ValueNotFound,
 )
 from proto_utils import ProtoId, ProtoMapper
 
@@ -25,7 +26,7 @@ def domain_errors_as_connect() -> Generator[None]:
     wraps its domain calls in this, so each error means the same thing on every RPC."""
     try:
         yield
-    except EntityNotFound as error:
+    except (EntityNotFound, ValueNotFound) as error:
         raise ConnectError(Code.NOT_FOUND, str(error)) from error
     except AlreadyExists as error:
         raise ConnectError(Code.ALREADY_EXISTS, str(error)) from error

@@ -1,6 +1,6 @@
 import sqlalchemy as sa
 from core_domain.auth import User
-from core_domain.ddd import EntityNotFound, Page
+from core_domain.ddd import EntityNotFound, Page, ValueNotFound
 from core_domain.ids import UserId
 
 from api.domains.auth.repository import UserRepository
@@ -77,6 +77,16 @@ class SqlUserRepository(SqlRepository, UserRepository):
             row = result.mappings().one_or_none()
         if row is None:
             raise EntityNotFound(entity_id)
+        return _user(row)
+
+    async def user_by_identity_provider_ref(self, identity_provider_ref: str) -> User:
+        async with self._transaction() as connection:
+            result = await connection.execute(
+                sa.select(_users).where(_users.c.identity_provider_ref == identity_provider_ref)
+            )
+            row = result.mappings().one_or_none()
+        if row is None:
+            raise ValueNotFound("user", "identity provider reference")
         return _user(row)
 
     async def save(self, entity: User) -> None:

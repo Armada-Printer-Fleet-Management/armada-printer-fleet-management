@@ -3,7 +3,7 @@ from contextlib import suppress
 from datetime import datetime
 
 from core_domain.auth import User, UserRole
-from core_domain.ddd import Page, Service, Unavailable, change_async
+from core_domain.ddd import InvalidValue, Page, Service, Unavailable, change_async
 from core_domain.ids import UserId
 
 from api.common.paging import PageSizes
@@ -26,6 +26,11 @@ class UserService(Service[UserRepository]):
 
     async def user(self, user_id: UserId) -> User:
         return await self._repository.get(user_id)
+
+    async def user_by_identity_provider_ref(self, identity_provider_ref: str) -> User:
+        if not identity_provider_ref.strip():
+            raise InvalidValue("identity_provider_ref must not be blank")
+        return await self._repository.user_by_identity_provider_ref(identity_provider_ref)
 
     async def page(self, page_size: int, page_token: str) -> Page[User]:
         """Every user, deleted ones included, newest first."""

@@ -9,7 +9,7 @@ import "id/v1/user_id.proto";
 
 // Manages the users who can sign in to the system.
 service UserService {
-  // Gets a user by ID.
+  // Gets a user by ID or by their identity provider reference.
   rpc GetUser(GetUserRequest) returns (GetUserResponse);
 
   // Creates a user.
@@ -30,8 +30,13 @@ service UserService {
 
 // Asks for one user.
 message GetUserRequest {
-  // The user to get.
-  id.v1.UserId user_id = 1;
+  // How to find the user.
+  oneof lookup {
+    // The user's ID.
+    id.v1.UserId user_id = 1;
+    // The identity provider's subject for the user: the `sub` claim of their access token.
+    string identity_provider_ref = 2;
+  }
 }
 
 // The requested user.

@@ -43,15 +43,42 @@ def test_get_user_reports_an_unknown_id(client: TestClient) -> None:
     assert body["code"] == "not_found"
 
 
-@pytest.mark.parametrize(
-    "request_body", [{}, {"userId": {"value": "not-a-uuid"}}], ids=["missing", "malformed"]
-)
-def test_get_user_refuses_a_user_id_that_is_not_a_uuid(
-    client: TestClient, request_body: Json
-) -> None:
-    body = post(client, f"{_USERS}/GetUser", request_body, 400)
+def test_get_user_refuses_a_user_id_that_is_not_a_uuid(client: TestClient) -> None:
+    body = post(client, f"{_USERS}/GetUser", {"userId": {"value": "not-a-uuid"}}, 400)
 
     assert body == {"code": "invalid_argument", "message": "user_id must be a UUID"}
+
+
+def test_get_user_finds_a_user_by_identity_provider_ref(client: TestClient) -> None:
+    request = {"identityProviderRef": _STAFF.identity_provider_ref}
+
+    body = post(client, f"{_USERS}/GetUser", request)
+
+    assert body["user"]["id"] == id_json(STUB_STAFF_ID)
+
+
+def test_get_user_reports_an_unknown_identity_provider_ref(client: TestClient) -> None:
+    body = post(client, f"{_USERS}/GetUser", {"identityProviderRef": "unknown-ref"}, 404)
+
+    assert body == {
+        "code": "not_found",
+        "message": "No user with this identity provider reference was found",
+    }
+
+
+def test_get_user_refuses_a_blank_identity_provider_ref(client: TestClient) -> None:
+    body = post(client, f"{_USERS}/GetUser", {"identityProviderRef": "  "}, 400)
+
+    assert body["code"] == "invalid_argument"
+
+
+def test_get_user_refuses_a_request_with_no_lookup(client: TestClient) -> None:
+    body = post(client, f"{_USERS}/GetUser", {}, 400)
+
+    assert body == {
+        "code": "invalid_argument",
+        "message": "user_id or identity_provider_ref must be set",
+    }
 
 
 # CreateUser
