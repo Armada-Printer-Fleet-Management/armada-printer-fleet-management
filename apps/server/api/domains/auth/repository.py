@@ -14,3 +14,7 @@ class UserRepository(AbstractAsyncRepository[UserId, User]):
     async def page(self, page_size: int, page_token: str) -> Page[User]:
         """Newest first. An empty token starts at the first page. Raises InvalidPageToken for a
         token this repository did not issue."""
+
+    @abstractmethod
+    async def user_by_identity_provider_ref(self, identity_provider_ref: str) -> User:
+        """The user the identity provider knows by this subject. Raises ValueNotFound."""

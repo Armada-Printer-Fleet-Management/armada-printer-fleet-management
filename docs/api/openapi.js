@@ -1534,21 +1534,72 @@ window.OPENAPI_SPEC = {
         "type": "object"
       },
       "server.v1.GetUserRequest": {
-        "additionalProperties": false,
-        "description": "Asks for one user.",
-        "properties": {
-          "userId": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/id.v1.UserId"
+        "anyOf": [
+          {
+            "properties": {
+              "identityProviderRef": {
+                "description": "The identity provider's subject for the user: the `sub` claim of their access token.",
+                "title": "identity_provider_ref",
+                "type": "string"
               }
-            ],
-            "description": "The user to get.",
-            "title": "user_id"
+            },
+            "title": "identity_provider_ref",
+            "type": "object"
+          },
+          {
+            "properties": {
+              "userId": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/id.v1.UserId"
+                  }
+                ],
+                "description": "The user's ID.",
+                "title": "user_id"
+              }
+            },
+            "title": "user_id",
+            "type": "object"
           }
+        ],
+        "description": "Asks for one user.",
+        "not": {
+          "allOf": [
+            {
+              "anyOf": [
+                {
+                  "required": [
+                    "identityProviderRef"
+                  ]
+                },
+                {
+                  "required": [
+                    "userId"
+                  ]
+                }
+              ]
+            },
+            {
+              "not": {
+                "oneOf": [
+                  {
+                    "required": [
+                      "identityProviderRef"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "userId"
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
         },
         "title": "GetUserRequest",
-        "type": "object"
+        "type": "object",
+        "unevaluatedProperties": false
       },
       "server.v1.GetUserResponse": {
         "additionalProperties": false,
@@ -4290,7 +4341,7 @@ window.OPENAPI_SPEC = {
     },
     "/api/server.v1.UserService/GetUser": {
       "post": {
-        "description": "Gets a user by ID.",
+        "description": "Gets a user by ID or by their identity provider reference.",
         "operationId": "server.v1.UserService.GetUser",
         "parameters": [
           {

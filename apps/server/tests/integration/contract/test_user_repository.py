@@ -9,7 +9,7 @@ from uuid import uuid4
 
 import pytest
 from core_domain.auth import User, UserRole, UserStatus
-from core_domain.ddd import AlreadyExists, EntityNotFound, InvalidPageToken
+from core_domain.ddd import AlreadyExists, EntityNotFound, InvalidPageToken, ValueNotFound
 from core_domain.ids import UserId
 
 from api.domains.auth.repository import UserRepository
@@ -77,6 +77,22 @@ async def test_save_then_get_round_trips_every_field(repository: UserRepository)
     original = user()
     await repository.save(original)
     assert vars(await repository.get(original.id)) == vars(original)
+
+
+async def test_a_saved_user_is_found_by_identity_provider_ref(repository: UserRepository) -> None:
+    original = user()
+    await repository.save(original)
+
+    found = await repository.user_by_identity_provider_ref(original.identity_provider_ref)
+
+    assert vars(found) == vars(original)
+
+
+async def test_user_by_identity_provider_ref_reports_an_unknown_ref(
+    repository: UserRepository,
+) -> None:
+    with pytest.raises(ValueNotFound):
+        await repository.user_by_identity_provider_ref(str(uuid4()))
 
 
 async def test_a_second_save_overwrites_the_first(repository: UserRepository) -> None:
