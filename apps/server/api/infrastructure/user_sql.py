@@ -79,6 +79,14 @@ class SqlUserRepository(SqlRepository, UserRepository):
             raise EntityNotFound(entity_id)
         return _user(row)
 
+    async def user_by_identity_provider_ref(self, identity_provider_ref: str) -> User | None:
+        async with self._transaction() as connection:
+            result = await connection.execute(
+                sa.select(_users).where(_users.c.identity_provider_ref == identity_provider_ref)
+            )
+            row = result.mappings().one_or_none()
+        return None if row is None else _user(row)
+
     async def save(self, entity: User) -> None:
         await self._upsert(_users, _row(entity), unique=_UNIQUE)
 

@@ -21,6 +21,12 @@ class InMemoryUserRepository(UserRepository):
         # A copy, as a database would return, so a change is only stored once it is saved.
         return replace(self._users[entity_id])
 
+    async def user_by_identity_provider_ref(self, identity_provider_ref: str) -> User | None:
+        for user in self._users.values():
+            if user.identity_provider_ref == identity_provider_ref:
+                return replace(user)
+        return None
+
     async def save(self, entity: User) -> None:
         others = [user for user in self._users.values() if user.id != entity.id]
         if any(user.email == entity.email for user in others):

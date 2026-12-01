@@ -12,6 +12,9 @@ variables:
   - name: userId
     value: 00000000-0000-0000-0000-000000000000
     description: "Deployments are not seeded. Set this to the ID that Create User returns."
+  - name: identityProviderRef
+    value: ""
+    description: "Deployments are not seeded. Set this to the sub claim of a user's access token."
   - name: webAppUrl
     value: https://testing.armada-dev.com
     description: ""
