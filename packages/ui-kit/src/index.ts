@@ -8,6 +8,12 @@ export {
 } from './components/card';
 export { AboutBox, type AboutLegalDocument } from './components/about-box';
 export {
+  AccountSummary,
+  type AccountSummaryProps,
+} from './components/account-summary';
+export { Avatar, type AvatarProps } from './components/avatar';
+export { Badge, type BadgeProps, type BadgeTone } from './components/badge';
+export {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,

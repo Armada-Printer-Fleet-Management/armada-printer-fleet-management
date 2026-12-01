@@ -2,7 +2,7 @@ from collections.abc import Iterable
 
 from proto_utils.gen.legal.v1.legal_document_pb2 import LegalDocument
 
-from armada_domains.auth.service import SessionService
+from armada_domains.auth.service import SessionService, UserService
 from armada_domains.content_asset.service import FileService
 from armada_domains.fleet.service import PrinterService
 from armada_domains.legal.service import AgreementService
@@ -19,6 +19,7 @@ from armada_ipc.printer_queue import PrinterQueueIpc
 from armada_ipc.session import SessionIpc
 from armada_ipc.slicer_configuration import SlicerConfigurationIpc
 from armada_ipc.theme import ThemeIpc
+from armada_ipc.user import UserIpc
 from armada_runtime.theme import ThemeFile
 
 
@@ -38,6 +39,7 @@ class Ipc:
         legal_documents: Iterable[LegalDocument],
         slicer_configuration: SlicerConfigurationService,
         sessions: SessionService,
+        users: UserService,
         theme_file: ThemeFile,
         logs: LogsIpc,
     ) -> None:
@@ -49,5 +51,6 @@ class Ipc:
         self.legal = LegalIpc(agreements, legal_documents)
         self.slicer_configuration = SlicerConfigurationIpc(slicer_configuration)
         self.session = SessionIpc(sessions)
+        self.user = UserIpc(users)
         self.theme = ThemeIpc(theme_file)
         self.logs = logs

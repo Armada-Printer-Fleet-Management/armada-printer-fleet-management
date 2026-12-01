@@ -1,8 +1,8 @@
 from abc import abstractmethod
 
-from core_domain.auth import Session
+from core_domain.auth import Session, User
 from core_domain.ddd import AbstractReadRepository
-from core_domain.ids import SessionId
+from core_domain.ids import SessionId, UserId
 
 
 class SessionRepository(AbstractReadRepository[SessionId, Session]):
@@ -20,3 +20,12 @@ class SessionRepository(AbstractReadRepository[SessionId, Session]):
     @abstractmethod
     def session(self) -> Session | None:
         """The current session, or None when nobody is signed in."""
+
+
+class UserRepository(AbstractReadRepository[UserId, User]):
+    """Users, which the application server owns: this app never saves one. Implementations live
+    in armada_infrastructure."""
+
+    @abstractmethod
+    def user_by_identity_provider_ref(self, identity_provider_ref: str) -> User:
+        """The user the identity provider knows by this subject. Raises ValueNotFound."""

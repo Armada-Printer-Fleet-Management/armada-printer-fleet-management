@@ -10,6 +10,7 @@ from armada_ipc.session import SessionIpc
 OPERATOR = Session.from_provider(
     "https://idp.example/realms/armada",
     "provider-session-1",
+    "identity-provider-ref",
     "operator@example.edu",
     "An",
     "Operator",

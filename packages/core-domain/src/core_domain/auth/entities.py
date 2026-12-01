@@ -146,9 +146,12 @@ class User(Entity[UserId]):
 @dataclass(eq=False)
 class Session(Entity[SessionId]):
     """A person's sign-in at the identity provider, as a client knows it. The tokens behind it
-    stay with the infrastructure that holds them and are never part of the entity."""
+    stay with the infrastructure that holds them and are never part of the entity.
+    identity_provider_ref is the subject of the access token, as User.identity_provider_ref is:
+    the client finds its own user by it."""
 
     id: SessionId
+    identity_provider_ref: str
     email: str
     first_name: str
     last_name: str
@@ -158,6 +161,7 @@ class Session(Entity[SessionId]):
         cls,
         issuer: str,
         provider_session: str,
+        identity_provider_ref: str,
         email: str,
         first_name: str,
         last_name: str,
@@ -168,11 +172,15 @@ class Session(Entity[SessionId]):
         sessions never share one."""
         if not provider_session.strip():
             raise RuleViolation("A session cannot be created without the provider's session ID")
+        if not identity_provider_ref.strip():
+            raise RuleViolation(
+                "A session cannot be created without an identity provider reference"
+            )
         email = _valid_email(email)
         _require_name_length("first name", first_name)
         _require_name_length("last name", last_name)
         session_id = SessionId(uuid5(NAMESPACE_URL, f"{issuer}#{provider_session}"))
-        return cls(session_id, email, first_name, last_name)
+        return cls(session_id, identity_provider_ref, email, first_name, last_name)
 
 
 def _valid_email(email: str) -> str:
