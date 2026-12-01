@@ -159,6 +159,8 @@ jobs:
         run: pnpm --dir packages/slicer test
       - name: UI kit tests
         run: pnpm --dir packages/ui-kit test
+      - name: Web app tests
+        run: pnpm --dir apps/web exec vitest run
 
   desktop:
     needs: detect

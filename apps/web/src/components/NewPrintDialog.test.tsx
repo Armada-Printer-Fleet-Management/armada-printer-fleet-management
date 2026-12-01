@@ -1,3 +1,5 @@
+// @vitest-environment jsdom
+
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
@@ -22,7 +24,7 @@ describe('new print form', () => {
       <FileDetails file={new File(['abc'], 'part.gcode')} />,
     );
     expect(details).toContain('part.gcode');
-    expect(details).toContain('3 bytes');
+    expect(details).toContain('3.0 B');
   });
 
   it('exposes progress and errors to assistive technology', () => {
