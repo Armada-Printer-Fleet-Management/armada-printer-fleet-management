@@ -8,7 +8,7 @@ from core_domain.ddd import EntityNotFound, RuleViolation, TypedId, Unavailable
 from google.protobuf.message import Message
 from proto_utils import ProtoMapper
 
-from armada_domains.auth.errors import SignInRequired
+from armada_domains.auth.errors import NotAllowed, SignInRequired
 
 
 class ApplicationServerClient[IdT: TypedId, IdMessageT: Message]:
@@ -38,4 +38,6 @@ class ApplicationServerClient[IdT: TypedId, IdMessageT: Message]:
                 raise Unavailable("application server") from error
             if error.code is Code.UNAUTHENTICATED:
                 raise SignInRequired("This needs you to be signed in.") from error
+            if error.code is Code.PERMISSION_DENIED:
+                raise NotAllowed("Your account does not have access to this.") from error
             raise

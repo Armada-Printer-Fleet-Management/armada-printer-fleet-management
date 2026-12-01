@@ -7,6 +7,7 @@ from proto_utils.mappers import SessionMapper
 def session(first_name: str = "First", last_name: str = "Last") -> Session:
     return Session(
         id=SessionId.new(),
+        identity_provider_ref="",
         email="operator@example.com",
         first_name=first_name,
         last_name=last_name,
@@ -17,6 +18,13 @@ def test_to_entity_reverses_to_proto() -> None:
     original = session()
 
     assert vars(SessionMapper().to_entity(SessionMapper().to_proto(original))) == vars(original)
+
+
+def test_the_identity_provider_ref_does_not_cross_the_wire() -> None:
+    original = session()
+    original.identity_provider_ref = "identity-provider-ref"
+
+    assert SessionMapper().to_entity(SessionMapper().to_proto(original)).identity_provider_ref == ""
 
 
 def test_to_proto_puts_each_field_on_the_wire() -> None:

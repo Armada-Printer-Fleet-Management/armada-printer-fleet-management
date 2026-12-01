@@ -16,8 +16,10 @@ class SessionMapper(ProtoMapper[Session, session_pb2.Session]):
         )
 
     def to_entity(self, message: session_pb2.Session) -> Session:
+        """identity_provider_ref is never sent, so the entity comes back with it empty."""
         return Session(
             id=self.id_from_proto(ids.SessionId, message.id),
+            identity_provider_ref="",
             email=message.email,
             first_name=message.first_name,
             last_name=message.last_name,

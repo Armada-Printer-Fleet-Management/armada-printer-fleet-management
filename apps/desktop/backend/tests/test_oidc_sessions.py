@@ -28,7 +28,7 @@ SETTINGS = Path("settings.yaml")
 ID_TOKEN = (
     ".".join(
         base64.urlsafe_b64encode(json.dumps(part).encode()).decode().rstrip("=")
-        for part in ({"alg": "none"}, {"sid": "provider-session-1"})
+        for part in ({"alg": "none"}, {"sid": "provider-session-1", "sub": "identity-provider-ref"})
     )
     + "."
 )
@@ -115,6 +115,16 @@ def test_sign_in_refused_for_another_reason_gives_the_providers_description(
 def test_sign_in_with_no_redirect_times_out(client: MagicMock) -> None:
     with pytest.raises(SignInFailed, match="timed out"):
         sessions(lambda url: None, timeout_s=0.3).sign_in()
+
+
+# The signed-in session
+
+
+def test_the_session_carries_the_id_tokens_subject(signed_in: OidcSessions) -> None:
+    session = signed_in.session()
+
+    assert session is not None
+    assert session.identity_provider_ref == "identity-provider-ref"
 
 
 # Token renewal and the ended flag
