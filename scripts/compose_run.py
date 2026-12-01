@@ -14,6 +14,7 @@ administrator email, given as flags once and kept in the file.
 Usage:
     python scripts/compose_run.py dev [up|down]
     python scripts/compose_run.py deploy [up|down] [--domain <domain>] [--admin-email <email>]
+                                         [--mail-domain <domain>]
 Examples:
     python scripts/compose_run.py dev
     python scripts/compose_run.py deploy --domain :80 --admin-email admin@localhost
@@ -39,7 +40,11 @@ COMPOSE_FILES = {
 DEPLOY_IMAGES = {
     "armada-server": REPO / "apps" / "server" / "deploy.Dockerfile",
     "armada-web": REPO / "apps" / "web" / "deploy.Dockerfile",
+    "armada-mail": REPO / "infra" / "mail" / "Dockerfile",
 }
+# The deploy stack's mail CA, certificate, DKIM key and login hashes, as armada keeps them under
+# /opt/armada/mail on a real machine.
+MAIL_DIR = CONFIG / "mail.deploy"
 ORGANIZATION = REPO / "packages" / "organization-info" / "organization.json"
 IMAGE_DESCRIPTIONS = REPO / "infra" / "deploy" / "image-descriptions.json"
 DEV_GENERATED = [
@@ -58,6 +63,9 @@ GENERATED: dict[str, Callable[[], str]] = {
     "KEYCLOAK_DB_PASSWORD": lambda: secrets.token_hex(16),
     "KEYCLOAK_ADMIN_PASSWORD": lambda: secrets.token_hex(16),
     "KEYCLOAK_SERVICE_ACCOUNT_SECRET": lambda: secrets.token_hex(32),
+    # Mail logins: the server's, and the one the test-send command uses.
+    "MAIL_SERVER_PASSWORD": lambda: secrets.token_hex(32),
+    "MAIL_CLI_PASSWORD": lambda: secrets.token_hex(32),
 }
 DEFAULTS = {"GARAGE_DEFAULT_BUCKET": "armada", "KEYCLOAK_ADMIN_USERNAME": "admin"}
 DEPLOY_DEFAULTS = {"GHCR_OWNER": "local", "VERSION": "dev"}
@@ -98,8 +106,28 @@ def write_env(path: pathlib.Path, updates: dict[str, str]) -> None:
     path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
 
 
+def mail_settings(current: dict[str, str], mail_domain: str) -> dict[str, str]:
+    """The deploy stack's mail settings for a domain, as armada config mail-domain sets them.
+    Addresses already in the domain are kept, and mail starts held, never sending."""
+
+    def in_domain(key: str) -> bool:
+        return current.get(key, "").rpartition("@")[2] == mail_domain
+
+    settings = {"MAIL_DOMAIN": mail_domain, "MAIL_HOSTNAME": mail_domain}
+    if not in_domain("MAIL_FROM"):
+        settings["MAIL_FROM"] = f"noreply@{mail_domain}"
+    if not in_domain("MAIL_REPORTS_ADDRESS"):
+        settings["MAIL_REPORTS_ADDRESS"] = f"delivery-reports@{mail_domain}"
+    if current.get("MAIL_SEND_MODE", "") in ("", PLACEHOLDER):
+        settings["MAIL_SEND_MODE"] = "hold"
+    return settings
+
+
 def prepare_env(
-    stack: str, domain: str | None, admin_email: str | None
+    stack: str,
+    domain: str | None,
+    admin_email: str | None,
+    mail_domain: str | None = None,
 ) -> pathlib.Path:
     path = CONFIG / f"compose.{stack}.env"
     current = read_env(path)
@@ -110,10 +138,14 @@ def prepare_env(
     updates = {key: make() for key, make in GENERATED.items() if unset(key)}
     defaults = DEFAULTS | (DEPLOY_DEFAULTS if stack == "deploy" else DEV_DEFAULTS)
     updates |= {key: value for key, value in defaults.items() if unset(key)}
+    if stack == "deploy" and unset("MAIL_DIR"):
+        updates["MAIL_DIR"] = MAIL_DIR.as_posix()
     if domain is not None:
         updates["DOMAIN"] = domain
     if admin_email is not None:
         updates["ADMIN_EMAIL"] = admin_email
+    if mail_domain is not None:
+        updates |= mail_settings(current, mail_domain)
     if updates:
         write_env(path, updates)
 
@@ -130,6 +162,37 @@ def prepare_env(
                 "--domain and --admin-email once (--domain :80 serves plain HTTP for a test machine)."
             )
     return path
+
+
+def image_tag(env: dict[str, str], name: str) -> str:
+    registry = env.get("REGISTRY") or "ghcr.io"
+    suffix = env.get("IMAGE_SUFFIX", "")
+    return f"{registry}/{env['GHCR_OWNER']}/{name}{suffix}:{env['VERSION']}"
+
+
+def set_up_mail(env: dict[str, str]) -> None:
+    """Creates the deploy stack's mail CA, certificate, DKIM key and login hashes with the mail
+    image's own setup commands, as armada does, keeping whatever already exists. Does nothing
+    while mail is off."""
+    if not env.get("MAIL_DOMAIN"):
+        return
+    docker = resolve("docker")
+    mail_dir = pathlib.Path(env.get("MAIL_DIR") or MAIL_DIR)
+    for name in ("ca", "postfix", "clients"):
+        (mail_dir / name).mkdir(parents=True, exist_ok=True)
+    run = [
+        docker, "run", "--rm", "--interactive", "--network", "none",
+        "--entrypoint", "mail-setup",
+        "--env", f"MAIL_DOMAIN={env['MAIL_DOMAIN']}",
+        "--volume", f"{(mail_dir / 'ca').as_posix()}:/ca",
+        "--volume", f"{(mail_dir / 'postfix').as_posix()}:/out",
+        "--volume", f"{(mail_dir / 'clients').as_posix()}:/clients",
+        image_tag(env, "armada-mail"),
+    ]  # fmt: skip
+    subprocess.run([*run, "init"], check=True)
+    logins = f"server {env['MAIL_SERVER_PASSWORD']}\ncli {env['MAIL_CLI_PASSWORD']}\n"
+    # Bytes, because a text pipe on Windows turns \n into \r\n, which would end up in the hash.
+    subprocess.run([*run, "passwd"], input=logins.encode(), check=True)
 
 
 def build_deploy_images(env: dict[str, str]) -> None:
@@ -158,9 +221,7 @@ def build_deploy_images(env: dict[str, str]) -> None:
         labels = [*revision]
         for key, value in oci.items():
             labels += ["--label", f"org.opencontainers.image.{key}={value}"]
-        registry = env.get("REGISTRY") or "ghcr.io"
-        suffix = env.get("IMAGE_SUFFIX", "")
-        tag = f"{registry}/{env['GHCR_OWNER']}/{name}{suffix}:{env['VERSION']}"
+        tag = image_tag(env, name)
         print(f"Building {tag}", flush=True)
         subprocess.run(
             [docker, "build", "-f", str(dockerfile), "-t", tag, *labels, str(REPO)],
@@ -178,12 +239,18 @@ def main() -> None:
     parser.add_argument(
         "--admin-email", help="deploy only: the certificate contact address"
     )
+    parser.add_argument(
+        "--mail-domain",
+        help="deploy only: turn on email from this domain; mail is held, never sent",
+    )
     args = parser.parse_args()
 
-    if args.stack == "dev" and (args.domain or args.admin_email):
-        parser.error("--domain and --admin-email apply to the deploy stack only")
+    if args.stack == "dev" and (args.domain or args.admin_email or args.mail_domain):
+        parser.error(
+            "--domain, --admin-email and --mail-domain apply to the deploy stack only"
+        )
 
-    env_file = prepare_env(args.stack, args.domain, args.admin_email)
+    env_file = prepare_env(args.stack, args.domain, args.admin_email, args.mail_domain)
     compose = [
         resolve("docker"), "compose",
         "-f", str(COMPOSE_FILES[args.stack]),
@@ -208,6 +275,7 @@ def main() -> None:
     try:
         if args.stack == "deploy" and args.action == "up":
             build_deploy_images(read_env(env_file))
+            set_up_mail(read_env(env_file))
         sys.exit(subprocess.run(command, cwd=REPO, check=False).returncode)
     except subprocess.CalledProcessError as error:
         sys.exit(error.returncode)

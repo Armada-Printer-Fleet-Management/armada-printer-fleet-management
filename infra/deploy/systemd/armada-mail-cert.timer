@@ -1,0 +1,13 @@
+# A daily check of the mail server's certificate, which lasts a year and is renewed with 30 days
+# left. armada enables it when mail is turned on. Persistent catches up on a check missed while the
+# machine was off.
+[Unit]
+Description=Check Armada's mail server certificate daily
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target
