@@ -9,6 +9,7 @@ from core_domain.ddd.errors import (
     InvalidValue,
     RuleViolation,
     Unavailable,
+    ValueNotFound,
 )
 from core_domain.ddd.page import Page
 from core_domain.ddd.repository import (
@@ -44,6 +45,7 @@ __all__ = [
     "Service",
     "TypedId",
     "Unavailable",
+    "ValueNotFound",
     "change",
     "change_async",
 ]

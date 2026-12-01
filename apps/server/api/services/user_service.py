@@ -43,9 +43,18 @@ class UserServiceImplementation:
         ctx: RequestContext[GetUserRequest, GetUserResponse],
         /,
     ) -> GetUserResponse:
-        user_id = request_id(UserId, request.user_id)
         with domain_errors_as_connect():
-            user = await self._users.user(user_id)
+            match request.WhichOneof("lookup"):
+                case "user_id":
+                    user = await self._users.user(request_id(UserId, request.user_id))
+                case "identity_provider_ref":
+                    user = await self._users.user_by_identity_provider_ref(
+                        request.identity_provider_ref
+                    )
+                case _:
+                    raise ConnectError(
+                        Code.INVALID_ARGUMENT, "user_id or identity_provider_ref must be set"
+                    )
         return GetUserResponse(user=self._mapper.to_proto(user))
 
     async def create_user(

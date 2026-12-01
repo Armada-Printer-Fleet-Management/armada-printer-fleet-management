@@ -79,6 +79,22 @@ async def test_save_then_get_round_trips_every_field(repository: UserRepository)
     assert vars(await repository.get(original.id)) == vars(original)
 
 
+async def test_a_saved_user_is_found_by_identity_provider_ref(repository: UserRepository) -> None:
+    original = user()
+    await repository.save(original)
+
+    found = await repository.user_by_identity_provider_ref(original.identity_provider_ref)
+
+    assert found is not None
+    assert vars(found) == vars(original)
+
+
+async def test_user_by_identity_provider_ref_finds_nobody_for_an_unknown_ref(
+    repository: UserRepository,
+) -> None:
+    assert await repository.user_by_identity_provider_ref(str(uuid4())) is None
+
+
 async def test_a_second_save_overwrites_the_first(repository: UserRepository) -> None:
     original = user()
     await repository.save(original)
