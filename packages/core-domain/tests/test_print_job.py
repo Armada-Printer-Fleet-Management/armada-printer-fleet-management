@@ -315,3 +315,43 @@ def test_a_job_not_yet_assigned_holds_no_printer(status: PrintJobStatus) -> None
 
 def test_a_cancelled_job_holds_no_printer() -> None:
     assert not job(PrintJobStatus.CANCELLED).holds_printer()
+
+
+def test_the_owner_sees_their_own_job() -> None:
+    print_job = job(PrintJobStatus.SUBMITTED)
+    assert print_job.visible_to(print_job.user_id, sees_every_job=False)
+
+
+def test_another_user_does_not_see_the_job() -> None:
+    assert not job(PrintJobStatus.SUBMITTED).visible_to(UserId.new(), sees_every_job=False)
+
+
+def test_someone_who_sees_every_job_sees_another_users_job() -> None:
+    assert job(PrintJobStatus.SUBMITTED).visible_to(UserId.new(), sees_every_job=True)
+
+
+# Written out in full so that a new status fails here until someone decides what students see.
+SHOWN_TO_STUDENTS = {
+    PrintJobStatus.DRAFT: PrintJobStatus.DRAFT,
+    PrintJobStatus.SUBMITTED: PrintJobStatus.SUBMITTED,
+    PrintJobStatus.UNDER_REVIEW: PrintJobStatus.SUBMITTED,
+    PrintJobStatus.APPROVED: PrintJobStatus.APPROVED,
+    PrintJobStatus.REJECTED: PrintJobStatus.REJECTED,
+    PrintJobStatus.ASSIGNED: PrintJobStatus.ASSIGNED,
+    PrintJobStatus.PRINTING: PrintJobStatus.PRINTING,
+    PrintJobStatus.FINISHED: PrintJobStatus.PRINTING,
+    PrintJobStatus.COMPLETED: PrintJobStatus.COMPLETED,
+    PrintJobStatus.FAILED: PrintJobStatus.FAILED,
+    PrintJobStatus.CANCELLED: PrintJobStatus.CANCELLED,
+}
+
+
+@pytest.mark.parametrize("status", list(PrintJobStatus))
+def test_a_student_sees_the_status_meant_for_them(status: PrintJobStatus) -> None:
+    assert status in SHOWN_TO_STUDENTS, f"Decide what students see for {status.name}"
+    assert job(status).visible_status(sees_every_status=False) is SHOWN_TO_STUDENTS[status]
+
+
+@pytest.mark.parametrize("status", list(PrintJobStatus))
+def test_staff_see_every_status_as_it_is(status: PrintJobStatus) -> None:
+    assert job(status).visible_status(sees_every_status=True) is status
