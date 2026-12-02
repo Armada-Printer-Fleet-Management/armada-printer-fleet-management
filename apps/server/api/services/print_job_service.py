@@ -1,15 +1,14 @@
-from collections.abc import Callable
-
 import structlog
 from connectrpc.code import Code
 from connectrpc.errors import ConnectError
 from connectrpc.request import RequestContext
 from core_domain.content_asset import File
-from core_domain.ids import FileId, PrinterId, PrinterQueueId, PrintJobId, UserId
+from core_domain.ids import FileId, PrinterId, PrinterQueueId, PrintJobId
 from core_domain.print_job import PrintJob
 from proto_utils.gen.common.v1.page_pb2 import PageResponse
 from proto_utils.gen.content_asset.v1.file_upload_pb2 import FileUploadSlot
 from proto_utils.gen.id.v1.file_id_pb2 import FileId as FileIdMessage
+from proto_utils.gen.print_job.v1 import print_job_pb2
 from proto_utils.gen.server.v1.print_job_service_pb2 import (
     CreatePrintJobRequest,
     CreatePrintJobResponse,
@@ -35,6 +34,7 @@ from api.domains.queue.service import PrinterQueueService
 from api.routers.print_job_file import upload_path
 from api.services.domain_errors import domain_errors_as_connect, request_id
 from api.services.request_url import absolute_url
+from api.services.request_user import RequestUser, ResolveUser
 
 logger = structlog.stdlib.get_logger(__name__)
 
@@ -53,13 +53,19 @@ class PrintJobServiceImplementation:
         files: FileService,
         printers: PrinterService,
         printer_queues: PrinterQueueService,
-        caller: Callable[[], UserId],
+        caller: ResolveUser,
     ) -> None:
         self._print_jobs = print_jobs
         self._files = files
         self._printers = printers
         self._printer_queues = printer_queues
         self._caller = caller
+
+    def _view_for(self, user: RequestUser, print_job: PrintJob) -> print_job_pb2.PrintJob:
+        message = self._mapper.to_proto(print_job)
+        visible = print_job.visible_status(user.sees_every_job())
+        message.status = self._mapper.status_to_proto(visible)
+        return message
 
     async def _file_of(self, print_job: PrintJob) -> File | None:
         if print_job.file_id is None:
@@ -83,10 +89,13 @@ class PrintJobServiceImplementation:
     ) -> GetPrintJobResponse:
         print_job_id = request_id(PrintJobId, request.print_job_id)
         with domain_errors_as_connect():
-            print_job = await self._print_jobs.print_job(print_job_id)
+            user = await self._caller()
+            print_job = await self._print_jobs.print_job_for(
+                print_job_id, user.user_id, user.sees_every_job()
+            )
             file = await self._file_of(print_job)
         return GetPrintJobResponse(
-            print_job=self._mapper.to_proto(print_job),
+            print_job=self._view_for(user, print_job),
             file=None if file is None else self._file_mapper.to_proto(file),
         )
 
@@ -134,8 +143,9 @@ class PrintJobServiceImplementation:
         /,
     ) -> CreatePrintJobResponse:
         with domain_errors_as_connect():
-            print_job = await self._print_jobs.create(self._caller(), request.user_notes)
-        return CreatePrintJobResponse(print_job=self._mapper.to_proto(print_job))
+            user = await self._caller()
+            print_job = await self._print_jobs.create(user.user_id, request.user_notes)
+        return CreatePrintJobResponse(print_job=self._view_for(user, print_job))
 
     async def create_print_job_upload(
         self,
@@ -151,11 +161,13 @@ class PrintJobServiceImplementation:
             raise ConnectError(Code.INVALID_ARGUMENT, "metadata.file_type must be set") from error
 
         created: list[File] = []
+        with domain_errors_as_connect():
+            user = await self._caller()
 
         async def new_file() -> FileId:
             created.append(
                 await self._files.create_upload(
-                    self._caller(),
+                    user.user_id,
                     metadata.filename,
                     file_type,
                     metadata.size_bytes,
@@ -212,13 +224,17 @@ class PrintJobServiceImplementation:
         ctx: RequestContext[ListPrintJobsRequest, ListPrintJobsResponse],
         /,
     ) -> ListPrintJobsResponse:
+        page_size, page_token = request.page.page_size, request.page.page_token
         with domain_errors_as_connect():
-            page = await self._print_jobs.page(request.page.page_size, request.page.page_token)
+            user = await self._caller()
+            page = await self._print_jobs.page_visible_to(
+                user.user_id, user.sees_every_job(), page_size, page_token
+            )
             files = await self._files.files(
                 print_job.file_id for print_job in page.items if print_job.file_id is not None
             )
         return ListPrintJobsResponse(
-            print_jobs=[self._mapper.to_proto(print_job) for print_job in page.items],
+            print_jobs=[self._view_for(user, print_job) for print_job in page.items],
             files=[self._file_mapper.to_proto(file) for file in files],
             page=PageResponse(next_page_token=page.next_page_token),
         )

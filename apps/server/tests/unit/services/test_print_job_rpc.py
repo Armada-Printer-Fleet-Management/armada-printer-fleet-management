@@ -1,13 +1,15 @@
+from dataclasses import replace
 from datetime import timedelta
 from uuid import UUID
 
 import pytest
 from core_domain.ddd import Unavailable
-from core_domain.ids import PrinterQueueId, PrintJobId
-from core_domain.print_job import PrintJob
+from core_domain.ids import PrinterQueueId, PrintJobId, UserId
+from core_domain.print_job import PrintJob, PrintJobStatus
 from core_domain.queue import PrinterQueue
 from fastapi.testclient import TestClient
 
+from api.common.authentication import Role
 from api.common.consts import API_PREFIX
 from api.infrastructure.dev_data import (
     STUB_APPROVED_FILE_ID,
@@ -17,9 +19,11 @@ from api.infrastructure.dev_data import (
     STUB_IDLE_PRINTER_ID,
     STUB_PRINTER_QUEUE_ID,
     STUB_PRINTING_JOB_ID,
+    STUB_STAFF_ID,
     STUB_STUDENT_ID,
     STUB_SUBMITTED_FILE_ID,
     STUB_SUBMITTED_JOB_ID,
+    stub_print_jobs,
 )
 from api.infrastructure.file_memory import InMemoryFileRepository
 from api.infrastructure.print_job_memory import InMemoryPrintJobRepository
@@ -27,6 +31,7 @@ from api.infrastructure.printer_queue_memory import InMemoryPrinterQueueReposito
 from api.infrastructure.printer_server_mock import STEP
 from api.routers.print_job_file import upload_path
 from api.services.printer_poller import PrinterPoller
+from api.services.request_user import RequestUser, user_resolver
 from tests.fake_app import FakeApp, fake_services, on_app_loop
 from tests.fakes import MemoryFileStore
 from tests.print_jobs import (
@@ -392,7 +397,8 @@ def test_a_job_goes_from_creation_to_completed(fake_app: FakeApp) -> None:
 
     now[0] += STEP * 4
     on_app_loop(client, poller.poll)
-    assert call(client, "GetPrintJob", job)["printJob"]["status"] == "PRINT_JOB_STATUS_FINISHED"
+    # FINISHED is staff-only, so the student who owns the job still sees it printing.
+    assert call(client, "GetPrintJob", job)["printJob"]["status"] == "PRINT_JOB_STATUS_PRINTING"
     completed = call(client, "TransitionPrintJob", {**job, "complete": {}})
     assert completed["printJob"]["status"] == "PRINT_JOB_STATUS_COMPLETED"
 
@@ -461,3 +467,116 @@ def test_delete_print_job_file_refused_for_a_draft_without_a_file(client: TestCl
     body = call(client, "DeletePrintJobFile", job, expect=400)
 
     assert body == {"code": "failed_precondition", "message": "This print job has no file"}
+
+
+# Scoping to the signed-in user
+
+ANOTHER_STUDENT = RequestUser(UserId.new(), frozenset({Role.STUDENT}))
+STAFF = RequestUser(STUB_STAFF_ID, frozenset({Role.STAFF}))
+
+
+def _seeded_job(print_job_id: PrintJobId) -> PrintJob:
+    return next(job for job in stub_print_jobs() if job.id == print_job_id)
+
+
+def _another_students_job() -> PrintJob:
+    return replace(
+        _seeded_job(STUB_SUBMITTED_JOB_ID), id=PrintJobId.new(), user_id=ANOTHER_STUDENT.user_id
+    )
+
+
+def _with_jobs(*print_jobs: PrintJob) -> InMemoryPrintJobRepository:
+    return InMemoryPrintJobRepository([*stub_print_jobs(), *print_jobs])
+
+
+def test_a_student_lists_only_their_own_jobs(fake_app: FakeApp) -> None:
+    client = fake_app(fake_services(print_jobs=_with_jobs(_another_students_job())))
+
+    listed = call(client, "ListPrintJobs", {})["printJobs"]
+
+    assert sorted(job["id"]["value"] for job in listed) == sorted(
+        str(job.id) for job in stub_print_jobs()
+    )
+
+
+def test_a_student_gets_their_own_job(fake_app: FakeApp) -> None:
+    print_job = _another_students_job()
+    client = fake_app(fake_services(print_jobs=_with_jobs(print_job)), caller=ANOTHER_STUDENT)
+
+    body = call(client, "GetPrintJob", {"printJobId": id_json(print_job.id)})
+
+    assert body["printJob"]["id"] == id_json(print_job.id)
+
+
+def test_another_users_job_is_reported_as_an_unknown_job(fake_app: FakeApp) -> None:
+    print_job = _another_students_job()
+    job = {"printJobId": id_json(print_job.id)}
+    with_it = fake_app(fake_services(print_jobs=_with_jobs(print_job)))
+    without_it = fake_app()
+
+    refused = call(with_it, "GetPrintJob", job, expect=404)
+
+    assert refused == call(without_it, "GetPrintJob", job, expect=404)
+
+
+def test_staff_get_any_users_job(fake_app: FakeApp) -> None:
+    print_job = _another_students_job()
+    client = fake_app(fake_services(print_jobs=_with_jobs(print_job)), caller=STAFF)
+
+    body = call(client, "GetPrintJob", {"printJobId": id_json(print_job.id)})
+
+    assert body["printJob"]["userId"] == id_json(ANOTHER_STUDENT.user_id)
+
+
+def test_get_print_job_without_a_token_is_unauthenticated(fake_app: FakeApp) -> None:
+    fakes = fake_services()
+    client = fake_app(fakes, caller=user_resolver(fakes.services.users))
+
+    body = call(client, "GetPrintJob", {"printJobId": id_json(STUB_SUBMITTED_JOB_ID)}, expect=401)
+
+    assert body["code"] == "unauthenticated"
+
+
+def test_a_new_job_belongs_to_the_signed_in_user(fake_app: FakeApp) -> None:
+    client = fake_app(caller=ANOTHER_STUDENT)
+
+    created = call(client, "CreatePrintJob", {"userNotes": ""})["printJob"]
+
+    assert created["userId"] == id_json(ANOTHER_STUDENT.user_id)
+
+
+def test_an_uploaded_file_belongs_to_the_signed_in_user(fake_app: FakeApp) -> None:
+    client = fake_app(caller=ANOTHER_STUDENT)
+    print_job_id = new_draft(client)
+    upload_slot(client, print_job_id)
+
+    body = call(client, "GetPrintJob", {"printJobId": id_json(print_job_id)})
+
+    assert body["file"]["userId"] == id_json(ANOTHER_STUDENT.user_id)
+
+
+def test_a_job_staff_create_belongs_to_them(fake_app: FakeApp) -> None:
+    client = fake_app(caller=STAFF)
+
+    created = call(client, "CreatePrintJob", {"userNotes": ""})["printJob"]
+
+    assert created["userId"] == id_json(STUB_STAFF_ID)
+
+
+@pytest.mark.parametrize(
+    ("status", "student_sees"),
+    [
+        (PrintJobStatus.UNDER_REVIEW, "PRINT_JOB_STATUS_SUBMITTED"),
+        (PrintJobStatus.FINISHED, "PRINT_JOB_STATUS_PRINTING"),
+    ],
+    ids=["under review", "finished"],
+)
+def test_a_student_sees_a_staff_only_status_as_their_own(
+    fake_app: FakeApp, status: PrintJobStatus, student_sees: str
+) -> None:
+    print_job = replace(_seeded_job(STUB_SUBMITTED_JOB_ID), id=PrintJobId.new(), status=status)
+    client = fake_app(fake_services(print_jobs=_with_jobs(print_job)))
+
+    body = call(client, "GetPrintJob", {"printJobId": id_json(print_job.id)})
+
+    assert body["printJob"]["status"] == student_sees

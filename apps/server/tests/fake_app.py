@@ -44,6 +44,7 @@ from api.infrastructure.printer_queue_memory import InMemoryPrinterQueueReposito
 from api.infrastructure.printer_server_mock import MockPrinterServer
 from api.infrastructure.slice_profile_stub import StubSliceProfiles
 from api.infrastructure.user_memory import InMemoryUserRepository
+from api.services.request_user import RequestUser, ResolveUser
 from tests.fakes import MemoryFileStore, MemoryIdentityDirectory
 from tests.samples import NOW
 
@@ -120,4 +121,5 @@ class FakeApp(Protocol):
         dependency_checks: Mapping[str, DependencyCheck] | None = None,
         verify: Callable[[str], Awaitable[Caller]] | None = None,
         enforce: bool = False,
+        caller: RequestUser | ResolveUser = ...,
     ) -> TestClient: ...

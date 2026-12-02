@@ -1,7 +1,7 @@
 from collections.abc import Awaitable, Callable
 from datetime import datetime
 
-from core_domain.ddd import Page, Service, change_async
+from core_domain.ddd import EntityNotFound, Page, Service, change_async
 from core_domain.ids import FileId, PrinterId, PrinterQueueId, PrintJobId, UserId
 from core_domain.print_job import PrintJob
 
@@ -19,8 +19,27 @@ class PrintJobService(Service[PrintJobRepository]):
     async def print_job(self, print_job_id: PrintJobId) -> PrintJob:
         return await self._repository.get(print_job_id)
 
+    async def print_job_for(
+        self, print_job_id: PrintJobId, user_id: UserId, sees_every_job: bool
+    ) -> PrintJob:
+        """The job, if the user may see it. A job they may not see is reported exactly as an
+        unknown one, so other users' job IDs cannot be probed."""
+        print_job = await self._repository.get(print_job_id)
+        if not print_job.visible_to(user_id, sees_every_job):
+            raise EntityNotFound(print_job_id)
+        return print_job
+
     async def page(self, page_size: int, page_token: str) -> Page[PrintJob]:
         return await self._repository.page(PAGE_SIZES.size(page_size), page_token)
+
+    async def page_visible_to(
+        self, user_id: UserId, sees_every_job: bool, page_size: int, page_token: str
+    ) -> Page[PrintJob]:
+        """Every job for someone who sees every job, otherwise only the user's own."""
+        size = PAGE_SIZES.size(page_size)
+        if sees_every_job:
+            return await self._repository.page(size, page_token)
+        return await self._repository.page_for_user(user_id, size, page_token)
 
     async def create(self, user_id: UserId, user_notes: str) -> PrintJob:
         print_job = PrintJob.create(user_id, user_notes, self._clock())

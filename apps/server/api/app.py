@@ -5,7 +5,6 @@ from collections.abc import Awaitable, Callable, Coroutine, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 
-from core_domain.ids import UserId
 from fastapi import FastAPI
 from organization_info import read
 from proto_utils.gen.organization.v1 import organization_info_pb2
@@ -48,6 +47,7 @@ from api.services.mount import mount_rpc
 from api.services.print_job_service import PrintJobServiceImplementation
 from api.services.printer_queue_service import PrinterQueueServiceImplementation
 from api.services.printer_service import PrinterServiceImplementation
+from api.services.request_user import ResolveUser
 from api.services.slicer_configuration_service import SlicerConfigurationServiceImplementation
 from api.services.user_service import UserServiceImplementation
 
@@ -66,7 +66,7 @@ class AppServices:
 @dataclass(frozen=True)
 class AppParts:
     services: AppServices
-    caller: Callable[[], UserId]
+    caller: ResolveUser
     verify: Callable[[str], Awaitable[Caller]]
     enforce: bool
     dependency_checks: Mapping[str, DependencyCheck]
