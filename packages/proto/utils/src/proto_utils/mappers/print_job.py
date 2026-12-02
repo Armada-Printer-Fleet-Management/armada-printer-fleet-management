@@ -1,4 +1,5 @@
 from datetime import UTC
+from typing import cast
 
 from core_domain import ids
 from core_domain.print_job import PrintJob, PrintJobStatus
@@ -16,13 +17,21 @@ _STATUS_PREFIX = "PRINT_JOB_STATUS_"
 
 
 class PrintJobMapper(ProtoMapper[PrintJob, print_job_pb2.PrintJob]):
+    @staticmethod
+    def status_to_proto(status: PrintJobStatus) -> print_job_pb2.PrintJobStatus:
+        # The generated stubs type Value() as a plain int, though it returns this enum's number.
+        return cast(
+            print_job_pb2.PrintJobStatus,
+            print_job_pb2.PrintJobStatus.Value(_STATUS_PREFIX + status.name),
+        )
+
     def to_proto(self, entity: PrintJob) -> print_job_pb2.PrintJob:
         return print_job_pb2.PrintJob(
             id=self.id_to_proto(PrintJobId, entity.id),
             user_id=self.id_to_proto(UserId, entity.user_id),
             printer_queue_id=self.optional_id_to_proto(PrinterQueueId, entity.printer_queue_id),
             file_id=self.optional_id_to_proto(FileId, entity.file_id),
-            status=_STATUS_PREFIX + entity.status.name,
+            status=self.status_to_proto(entity.status),
             user_notes=entity.user_notes,
             status_reason=entity.status_reason,
             printer_id=self.optional_id_to_proto(PrinterId, entity.printer_id),

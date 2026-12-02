@@ -50,3 +50,16 @@ def test_to_entity_rejects_an_unspecified_status() -> None:
     message.status = print_job_pb2.PRINT_JOB_STATUS_UNSPECIFIED
     with pytest.raises(ValueError):
         PrintJobMapper().to_entity(message)
+
+
+@pytest.mark.parametrize("status", list(PrintJobStatus))
+def test_status_to_proto_gives_the_value_of_the_same_name(status: PrintJobStatus) -> None:
+    value = PrintJobMapper.status_to_proto(status)
+    assert print_job_pb2.PrintJobStatus.Name(value) == f"PRINT_JOB_STATUS_{status.name}"
+
+
+@pytest.mark.parametrize("status", list(PrintJobStatus))
+def test_a_status_set_with_status_to_proto_maps_back(status: PrintJobStatus) -> None:
+    message = PrintJobMapper().to_proto(every_field_set())
+    message.status = PrintJobMapper.status_to_proto(status)
+    assert PrintJobMapper().to_entity(message).status is status
