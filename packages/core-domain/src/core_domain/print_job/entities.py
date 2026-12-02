@@ -23,6 +23,13 @@ class PrintJobStatus(Enum):
     CANCELLED = auto()
 
 
+# Statuses only staff see, and what everyone else is shown in their place.
+_STAFF_ONLY_STATUSES = {
+    PrintJobStatus.UNDER_REVIEW: PrintJobStatus.SUBMITTED,
+    PrintJobStatus.FINISHED: PrintJobStatus.PRINTING,
+}
+
+
 @dataclass(eq=False)
 class PrintJob(Entity[PrintJobId]):
     """A request to print one file. Shared by every app; only the remote server persists a change
@@ -42,6 +49,17 @@ class PrintJob(Entity[PrintJobId]):
     @classmethod
     def create(cls, user_id: UserId, user_notes: str, now: datetime) -> Self:
         return cls(PrintJobId.new(), user_id, PrintJobStatus.DRAFT, now, now, user_notes)
+
+    def visible_to(self, user_id: UserId, sees_every_job: bool) -> bool:
+        """Whether the user may see this job: their own, or any job when they see every job."""
+        return sees_every_job or self.user_id == user_id
+
+    def visible_status(self, sees_every_job: bool) -> PrintJobStatus:
+        """The status to show: the real one to someone who sees every job, otherwise with
+        staff-only statuses replaced."""
+        if sees_every_job:
+            return self.status
+        return _STAFF_ONLY_STATUSES.get(self.status, self.status)
 
     def can_attach_file(self) -> bool:
         return self.status is PrintJobStatus.DRAFT

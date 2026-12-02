@@ -2,7 +2,14 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 
 import pytest
 from core_domain.auth import User, UserRole, UserStatus
-from core_domain.ddd import AlreadyExists, EntityNotFound, RuleViolation, Unavailable
+from core_domain.ddd import (
+    AlreadyExists,
+    EntityNotFound,
+    InvalidValue,
+    RuleViolation,
+    Unavailable,
+    ValueNotFound,
+)
 from core_domain.ids import UserId
 
 from api.domains.auth.service import PAGE_SIZES, UserService
@@ -12,8 +19,9 @@ from api.infrastructure.user_memory import InMemoryUserRepository
 from tests.fakes import MemoryIdentityDirectory
 from tests.samples import NOW
 
+SEEDED_STAFF = next(user for user in stub_users() if user.id == STUB_STAFF_ID)
 # A seeded user's email, so the database refuses it while the directory has no account.
-SEEDED_EMAIL = next(user.email for user in stub_users() if user.id == STUB_STAFF_ID)
+SEEDED_EMAIL = SEEDED_STAFF.email
 
 
 @pytest.fixture
@@ -30,6 +38,25 @@ async def service(directory: MemoryIdentityDirectory) -> AsyncIterator[UserServi
 async def test_user_reports_an_unknown_id(service: UserService) -> None:
     with pytest.raises(EntityNotFound):
         await service.user(UserId.new())
+
+
+async def test_user_by_identity_provider_ref_finds_the_user(service: UserService) -> None:
+    user = await service.user_by_identity_provider_ref(SEEDED_STAFF.identity_provider_ref)
+
+    assert user.id == STUB_STAFF_ID
+
+
+async def test_user_by_identity_provider_ref_reports_an_unknown_ref(service: UserService) -> None:
+    with pytest.raises(ValueNotFound):
+        await service.user_by_identity_provider_ref("unknown-ref")
+
+
+@pytest.mark.parametrize("ref", ["", "   "], ids=["empty", "whitespace"])
+async def test_user_by_identity_provider_ref_refuses_a_blank_ref(
+    service: UserService, ref: str
+) -> None:
+    with pytest.raises(InvalidValue):
+        await service.user_by_identity_provider_ref(ref)
 
 
 # Creating a user

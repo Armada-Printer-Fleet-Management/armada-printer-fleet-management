@@ -13,6 +13,15 @@ class EntityNotFound(DomainError):
         self.entity_id = entity_id
 
 
+class ValueNotFound(DomainError):
+    """No entity holds a value looked up in place of its ID. Like AlreadyExists, the message
+    names only the field, never the value."""
+
+    def __init__(self, entity: str, field: str) -> None:
+        super().__init__(f"No {entity} with this {field} was found")
+        self.field = field
+
+
 class AlreadyExists(DomainError):
     """Another entity already holds a value that must be unique, such as an email address. The
     message names only the field, never the value, so it cannot reveal someone else's data."""

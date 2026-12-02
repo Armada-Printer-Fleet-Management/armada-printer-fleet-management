@@ -100,6 +100,18 @@ def test_a_created_user_is_stored_and_has_a_keycloak_account_with_its_role(
     assert "staff" in keycloak_users.realm_roles(account["id"])
 
 
+def test_a_created_user_is_found_by_its_keycloak_subject(
+    app_client: TestClient, keycloak_users: KeycloakUsers
+) -> None:
+    request = new_user()
+    created = post(app_client, f"{_USERS}/CreateUser", request)["user"]
+    [account] = keycloak_users.with_email(request["email"])
+
+    fetched = post(app_client, f"{_USERS}/GetUser", {"identityProviderRef": account["id"]})["user"]
+
+    assert fetched == created
+
+
 def test_a_duplicate_email_is_refused_and_leaves_one_account(
     app_client: TestClient, keycloak_users: KeycloakUsers
 ) -> None:
