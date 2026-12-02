@@ -50,11 +50,13 @@ For a local deploy stack:
    - Under **Client scopes → armada-e2e-dedicated**, add an **Audience** mapper that includes
      `armada-server` in the access token, as `armada-web` has. Without it the server rejects the
      token.
-4. **Users → Add user** twice, such as `e2e-student` and `e2e-staff`. Fill in an email address at
-   `example.com`, a first name and a last name, and turn **Email verified** on. Keycloak's user
-   profile requires all three, and a password grant is refused with `invalid_grant` while any is
-   missing. Set a password under **Credentials** with **Temporary** off, and assign the `student`
-   or `staff` realm role under **Role mapping**.
+4. **Users → Add user** twice. The realm signs in with email, so the email address, such as
+   `e2e-student@example.com` and `e2e-staff@example.com`, is the username to put in
+   `E2E_*_USERNAME`. Fill in a first name and a last name, and turn **Email verified** on.
+   Keycloak's user profile requires all three, and a password grant is refused with
+   `invalid_grant` while any is missing. Set a password under **Credentials** with **Temporary**
+   off; the realm's policy needs 8 characters with an upper case letter, a lower case letter and a
+   digit. Assign the `student` or `staff` realm role under **Role mapping**.
 
 ## In CI
 

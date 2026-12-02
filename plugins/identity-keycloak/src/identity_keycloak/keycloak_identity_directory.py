@@ -1,23 +1,24 @@
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from contextlib import suppress
 from http import HTTPStatus
 from types import TracebackType
 from typing import Self, cast
-from urllib.parse import quote, urlencode
+from urllib.parse import urlencode
 
 import httpx2
 from plugin_api.identity_directory import AccountExistsError, IdentityDirectoryError, NewAccount
 
-# Renew a little before the token's own expiry, so a request never carries one that lapses in
-# flight.
-_TOKEN_RENEWAL_MARGIN_SECONDS = 30.0
+from identity_keycloak.keycloak_admin_client import (
+    Json,
+    KeycloakAdminClient,
+    KeycloakAdminError,
+)
+from identity_keycloak.keycloak_admin_client import (
+    url_segment as _segment,
+)
+
 _KEYCLOAK_USERS_URL = "/users"
-type _Json = Mapping[str, object] | list[object]
-
-
-def _segment(value: str) -> str:
-    return quote(value, safe="")
 
 
 def _member(value: object, name: str) -> object:
@@ -38,26 +39,17 @@ class KeycloakIdentityDirectory:
         transport: httpx2.AsyncBaseTransport | None = None,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
-        base = base_url.rstrip("/")
-        self._token_url = f"{base}/realms/{_segment(realm)}/protocol/openid-connect/token"
-        self._admin_url = f"{base}/admin/realms/{_segment(realm)}"
-        self._client_id = client_id
-        self._client_secret = client_secret
-        self._transport = transport
-        self._clock = clock
-        self._client: httpx2.AsyncClient | None = None
-        self._token: str | None = None
-        self._token_expires_at = 0.0
-
-    def _http(self) -> httpx2.AsyncClient:
-        if self._client is None:
-            raise IdentityDirectoryError("Keycloak client is not initialized")
-        return self._client
+        self._admin = KeycloakAdminClient(
+            base_url=base_url,
+            realm=realm,
+            client_id=client_id,
+            client_secret=client_secret,
+            transport=transport,
+            clock=clock,
+        )
 
     async def __aenter__(self) -> Self:
-        self._client = httpx2.AsyncClient(
-            transport=self._transport, timeout=httpx2.Timeout(5.0, connect=3.0)
-        )
+        await self._admin.__aenter__()
         return self
 
     async def __aexit__(
@@ -66,57 +58,13 @@ class KeycloakIdentityDirectory:
         exc: BaseException | None,
         tb: TracebackType | None,
     ) -> None:
-        client, self._client = self._client, None
-        self._token = None
-        if client is not None:
-            await client.aclose()
+        await self._admin.__aexit__(exc_type, exc, tb)
 
-    async def _fetch_token(self) -> str:
+    async def _request(self, method: str, path: str, json: Json | None = None) -> httpx2.Response:
         try:
-            response = await self._http().post(
-                self._token_url,
-                data={
-                    "grant_type": "client_credentials",
-                    "client_id": self._client_id,
-                    "client_secret": self._client_secret,
-                },
-            )
-            response.raise_for_status()
-            body = cast(object, response.json())
-        except (httpx2.HTTPError, ValueError) as error:
-            raise IdentityDirectoryError("Failed to get a Keycloak admin token") from error
-        if not isinstance(body, dict):
-            raise IdentityDirectoryError("Keycloak returned a malformed token response")
-        token = cast(dict[str, object], body).get("access_token")
-        expires_in = cast(dict[str, object], body).get("expires_in")
-        if not isinstance(token, str) or not isinstance(expires_in, int):
-            raise IdentityDirectoryError("Keycloak returned a malformed token response")
-        self._token = token
-        self._token_expires_at = self._clock() + expires_in - _TOKEN_RENEWAL_MARGIN_SECONDS
-        return token
-
-    async def _access_token(self) -> str:
-        if self._token is not None and self._clock() < self._token_expires_at:
-            return self._token
-        return await self._fetch_token()
-
-    async def _request(self, method: str, path: str, json: _Json | None = None) -> httpx2.Response:
-        """An admin API request. A 401 means the cached token was revoked or expired early, so it
-        is renewed and the request tried once more."""
-        url = f"{self._admin_url}{path}"
-        try:
-            token = await self._access_token()
-            response = await self._http().request(
-                method, url, json=json, headers={"Authorization": f"Bearer {token}"}
-            )
-            if response.status_code == HTTPStatus.UNAUTHORIZED:
-                token = await self._fetch_token()
-                response = await self._http().request(
-                    method, url, json=json, headers={"Authorization": f"Bearer {token}"}
-                )
-        except httpx2.HTTPError as error:
-            raise IdentityDirectoryError(f"Keycloak {method} request failed") from error
-        return response
+            return await self._admin.request(method, path, json)
+        except KeycloakAdminError as error:
+            raise IdentityDirectoryError(str(error)) from error
 
     async def create_account(self, account: NewAccount) -> str:
         response = await self._request(
@@ -226,4 +174,7 @@ class KeycloakIdentityDirectory:
             )
 
     async def health_check(self) -> None:
-        await self._fetch_token()
+        try:
+            await self._admin.fetch_token()
+        except KeycloakAdminError as error:
+            raise IdentityDirectoryError(str(error)) from error

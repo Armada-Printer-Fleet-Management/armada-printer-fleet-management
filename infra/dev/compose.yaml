@@ -6,9 +6,10 @@
 name: armada-dev
 
 services:
-  # Brings the database up to the latest migration and seeds the development data, then exits.
-  # The server waits for it. After adding a migration, apply it with
-  # `docker compose -p armada-dev run --rm migrate`.
+  # Brings the database and Keycloak's realm up to the latest migrations and seeds the development
+  # data, then exits. The server waits for it. After adding a migration of either kind, apply it
+  # with `docker compose -p armada-dev run --rm migrate`. This stack always uses Keycloak, so it
+  # runs Keycloak's migrations directly rather than choosing them by IDENTITY_BACKEND.
   migrate:
     build:
       context: ../..
@@ -17,12 +18,22 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      keycloak:
+        condition: service_healthy
     environment:
       DB_HOST: db
       DB_NAME: armada
       DB_USER: armada
       DB_PASSWORD: ${DB_PASSWORD:?}
-    command: ['sh', '-c', 'uv run alembic upgrade head && uv run python dev_seed.py']
+      IDENTITY_BASE_URL: http://keycloak:8080/auth
+      IDENTITY_REALM_MIGRATE_SECRET: ${KEYCLOAK_REALM_MIGRATE_SECRET:?}
+    command:
+      - sh
+      - -c
+      - >-
+        uv run alembic upgrade head
+        && uv run python -m migrations.identity_provider.keycloak
+        && uv run python dev_seed.py
     # The image's check probes the server's port, which this one-shot container never opens.
     healthcheck:
       disable: true
@@ -253,8 +264,10 @@ services:
       KC_HEALTH_ENABLED: 'true'
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:?}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?}
-      # Read by the realm import, which sets it as the armada-server client's secret.
+      # Read by the realm import, which sets them as the armada-server and armada-realm-migrate
+      # clients' secrets.
       KEYCLOAK_SERVICE_ACCOUNT_SECRET: ${KEYCLOAK_SERVICE_ACCOUNT_SECRET:?}
+      KEYCLOAK_REALM_MIGRATE_SECRET: ${KEYCLOAK_REALM_MIGRATE_SECRET:?}
     ports:
       - 127.0.0.1:8080:8080
     volumes:
@@ -267,14 +280,17 @@ services:
       timeout: 5s
       retries: 10
 
-  # Development only: creates the admin, staff and student users once Keycloak is ready, then
-  # exits. Never part of the deploy stack.
+  # Development only: creates the admin, staff and student users once Keycloak is ready and the
+  # realm migrated, so their passwords are checked against the realm's policy, then exits. Never
+  # part of the deploy stack.
   keycloak-dev-users:
     image: quay.io/keycloak/keycloak:26.8.1
     entrypoint: ['bash', '/keycloak-dev-users.sh']
     depends_on:
       keycloak:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     environment:
       KEYCLOAK_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:?}
       KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?}

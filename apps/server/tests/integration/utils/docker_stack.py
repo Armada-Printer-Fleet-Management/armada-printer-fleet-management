@@ -57,6 +57,7 @@ class DockerStack:
         self._file_store_access_key = "GK" + secrets.token_hex(16)
         self._file_store_secret_key = secrets.token_hex(32)
         self._service_account_secret = secrets.token_hex(32)
+        self._realm_migrate_secret = secrets.token_hex(32)
         # Compose reads every ${VAR:?} in the file for any command, including down.
         self._compose_environment = {
             **os.environ,
@@ -68,6 +69,7 @@ class DockerStack:
             "KEYCLOAK_ADMIN_USERNAME": "admin",
             "KEYCLOAK_ADMIN_PASSWORD": secrets.token_hex(16),
             "KEYCLOAK_SERVICE_ACCOUNT_SECRET": self._service_account_secret,
+            "KEYCLOAK_REALM_MIGRATE_SECRET": self._realm_migrate_secret,
         }
 
     def start(self) -> dict[str, str]:
@@ -134,6 +136,7 @@ class DockerStack:
             "AUTH_JWKS_URL": f"{realm}/protocol/openid-connect/certs",
             "IDENTITY_BASE_URL": f"{identity_provider}/auth",
             "IDENTITY_SERVICE_ACCOUNT_SECRET": self._service_account_secret,
+            "IDENTITY_REALM_MIGRATE_SECRET": self._realm_migrate_secret,
             "DEV_DATA": "true",
         }
 

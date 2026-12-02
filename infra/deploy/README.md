@@ -8,7 +8,7 @@ differ only in their environment file.
 | `compose.yaml` | The six services: `web` (Caddy plus the built frontend), `server`, `db` (Postgres), `garage-s3-storage` (S3 file storage), `keycloak` (identity provider) and `keycloak-db` (Keycloak's own Postgres). Images are pulled, never built here |
 | `Caddyfile` | Baked into the web image. Serves the frontend, forwards `/api` to the server and Keycloak's sign-in paths under `/auth` to Keycloak, and obtains HTTPS certificates for `DOMAIN` |
 | `garage.toml` | Garage's configuration, mounted into its container. Single node, sqlite metadata, no replication |
-| `armada-realm.json` | Keycloak's `armada` realm: the web client, the `armada-server` client whose service account the server creates users with, and the roles, with no people. Imported on Keycloak's first start only |
+| `armada-realm.json` | Keycloak's `armada` realm as first installed: the web and desktop clients, the `armada-server` client whose service account the server creates users with, the `armada-realm-migrate` client the `migrate` service changes the realm with, and the roles, with no people. Imported on Keycloak's first start only, so it is a frozen baseline: every later realm change is a realm migration, applied by `migrate` on each update (`apps/server/AGENTS.md`) |
 | `install.sh` | Sets up a machine once, then hands over to `armada` |
 | `armada` | The command an operator uses for everything after installing: updates, rollback, status, settings |
 | `systemd/` | The timer that runs `armada check-for-updates --scheduled` |
@@ -238,8 +238,12 @@ The installer generates every password; nobody types or sees one. It writes them
 track unless `--track` says otherwise.
 
 A machine installed before Keycloak was added has no Keycloak passwords, and updating it fails.
-Remove it with `armada uninstall --delete-data`, which deletes its data and `.env`, then install
-again.
+So does one installed before realm migrations, whose `.env` has no
+`KEYCLOAK_REALM_MIGRATE_SECRET` and whose realm has no client to migrate it with. Remove either
+with `armada uninstall --delete-data`, which deletes its data and `.env`, then install again.
+
+The `migrate` step waits for Keycloak before it applies realm migrations, so
+`ARMADA_MIGRATION_TIMEOUT` covers Keycloak's start as well as the migrations.
 
 ## Running a machine: the `armada` command
 

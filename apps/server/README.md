@@ -75,6 +75,16 @@ To create users, it signs in to the same Keycloak as the realm's `armada-server`
 | `IDENTITY_REALM` | Optional; defaults to `armada` |
 | `IDENTITY_CLIENT_ID` | Optional; defaults to `armada-server` |
 
+To apply Keycloak's realm migrations natively
+(`uv run python -m migrations.identity_provider.keycloak`), it signs in as the
+realm's `armada-realm-migrate` client instead:
+
+| Variable | Value |
+|---|---|
+| `IDENTITY_BASE_URL` | `http://localhost:8080/auth` |
+| `IDENTITY_REALM_MIGRATE_SECRET` | `KEYCLOAK_REALM_MIGRATE_SECRET` from `config/compose.dev.env` |
+| `IDENTITY_REALM_MIGRATE_CLIENT_ID` | Optional; defaults to `armada-realm-migrate` |
+
 ## Database
 
 The dev stack migrates and seeds itself on start. After adding a migration or seed data, apply it

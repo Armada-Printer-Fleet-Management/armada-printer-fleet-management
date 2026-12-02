@@ -1,10 +1,25 @@
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
 from uuid import uuid4
 
 import pytest
 import sqlalchemy as sa
+from identity_keycloak import KeycloakAdminClient
 
 from api.common.settings import database_url
+
+
+@pytest.fixture
+async def realm_migrate_client(
+    stack_environment: dict[str, str],
+) -> AsyncIterator[KeycloakAdminClient]:
+    """The stack realm's admin API, signed in as the armada-realm-migrate client."""
+    async with KeycloakAdminClient(
+        base_url=stack_environment["IDENTITY_BASE_URL"],
+        realm="armada",
+        client_id="armada-realm-migrate",
+        client_secret=stack_environment["IDENTITY_REALM_MIGRATE_SECRET"],
+    ) as client:
+        yield client
 
 
 @pytest.fixture
