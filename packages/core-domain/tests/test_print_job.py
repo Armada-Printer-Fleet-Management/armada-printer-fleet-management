@@ -285,3 +285,16 @@ def test_fail_requires_a_reason() -> None:
     with pytest.raises(RuleViolation):
         print_job.fail("  ", LATER)
     assert print_job.status is PrintJobStatus.PRINTING
+
+
+def test_the_owner_sees_their_own_job() -> None:
+    print_job = job(PrintJobStatus.SUBMITTED)
+    assert print_job.visible_to(print_job.user_id, sees_every_job=False)
+
+
+def test_another_user_does_not_see_the_job() -> None:
+    assert not job(PrintJobStatus.SUBMITTED).visible_to(UserId.new(), sees_every_job=False)
+
+
+def test_someone_who_sees_every_job_sees_another_users_job() -> None:
+    assert job(PrintJobStatus.SUBMITTED).visible_to(UserId.new(), sees_every_job=True)
