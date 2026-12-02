@@ -26,7 +26,6 @@ from api.infrastructure.content_asset.file_store_files import FileStoreFiles
 from api.infrastructure.content_asset.file_store_settings import FileStoreSettings
 from api.infrastructure.dev_data import (
     STUB_FAULTY_PRINTER_ID,
-    STUB_STUDENT_ID,
     stub_idle_printers,
     stub_printer_queues,
     stub_printers,
@@ -40,6 +39,7 @@ from api.infrastructure.slice_profile_stub import StubSliceProfiles
 from api.infrastructure.user_sql import SqlUserRepository
 from api.plugins import build_file_store, build_identity_directory, build_token_verifier
 from api.services.printer_poller import PrinterPoller
+from api.services.request_user import user_resolver
 
 
 def production_parts() -> AppParts:
@@ -108,8 +108,7 @@ def production_parts() -> AppParts:
             slicer_configuration=slicer_configuration_service,
             users=user_service,
         ),
-        # Stub: every caller is the seeded student until the server authenticates requests.
-        caller=lambda: STUB_STUDENT_ID,
+        caller=user_resolver(user_service),
         verify=access_tokens.verify,
         enforce=AuthSettings().enforce,
         dependency_checks=dependency_checks,

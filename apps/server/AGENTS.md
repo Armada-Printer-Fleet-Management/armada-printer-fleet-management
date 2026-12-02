@@ -113,6 +113,12 @@ plugin or its port, and import-linter enforces it.
 - It then checks the caller against `ACCESS` in `api/common/access_policy.py`, which lists the
   roles allowed on every endpoint. A refusal is logged as `access would be denied`. With
   `AUTH_ENFORCE=true` it is rejected instead: 401 without a token, 403 for a role not allowed.
+- `PrintJobService` handlers act for a user, not just a role: `user_resolver` in
+  `api/services/request_user.py` finds the user whose `identity_provider_ref` is the token's
+  subject. Whatever `AUTH_ENFORCE` says, those RPCs refuse a request with no token or no linked
+  user (`UNAUTHENTICATED`) and a user who is not active (`PERMISSION_DENIED`). Students see only
+  their own jobs, with the staff-only statuses shown as the student-visible ones; staff and admin
+  see every job.
 - Every error body is Connect-shaped, `{"code": ..., "message": ...}`, for REST routes too.
 - The issuer and the key address differ in the stacks on purpose: tokens name the public address,
   while the server fetches keys over the internal one. In the deploy stack the issuer defaults to

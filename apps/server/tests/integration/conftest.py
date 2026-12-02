@@ -1,5 +1,6 @@
 import asyncio
 from collections.abc import AsyncIterator, Iterator
+from dataclasses import replace
 from pathlib import Path
 
 import boto3
@@ -13,7 +14,9 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from types_boto3_s3.client import S3Client
 
 from api.app import build_app
+from api.common.authentication import Caller, Role
 from api.common.settings import database_url
+from api.infrastructure.dev_data import STUB_STUDENT_ID, stub_users
 from api.infrastructure.postgres_database import PostgresDatabase
 from api.main import production_parts
 from dev_seed import seed
@@ -103,9 +106,21 @@ async def postgres_database() -> AsyncIterator[PostgresDatabase]:
 
 @pytest.fixture
 def app_client(restore_logging: None) -> Iterator[TestClient]:
-    """The production-wired application with its lifespan running against the stack. It is built
-    for each test, so no test sees the in-memory state another left behind."""
-    app = build_app(production_parts())
+    """The production-wired application with its lifespan running against the stack, signed in as
+    the seeded student. It is built for each test, so no test sees the in-memory state another
+    left behind."""
+    app = build_app(replace(production_parts(), verify=_seeded_student))
     # Async psycopg cannot run on Windows' default ProactorEventLoop.
-    with TestClient(app, backend_options={"loop_factory": asyncio.SelectorEventLoop}) as client:
+    with TestClient(
+        app,
+        backend_options={"loop_factory": asyncio.SelectorEventLoop},
+        headers={"Authorization": "Bearer seeded-student"},
+    ) as client:
         yield client
+
+
+async def _seeded_student(token: str) -> Caller:
+    """Stands in for the token check, so each request is the seeded student's while the server
+    still finds that user in the database."""
+    student = next(user for user in stub_users() if user.id == STUB_STUDENT_ID)
+    return Caller(student.identity_provider_ref, frozenset({Role.STUDENT}))

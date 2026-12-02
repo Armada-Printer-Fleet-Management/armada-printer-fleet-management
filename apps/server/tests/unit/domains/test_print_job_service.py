@@ -10,6 +10,7 @@ from api.infrastructure.dev_data import (
     STUB_FINISHED_JOB_ID,
     STUB_PRINTER_QUEUE_ID,
     STUB_PRINTING_JOB_ID,
+    STUB_STUDENT_ID,
     STUB_SUBMITTED_FILE_ID,
     STUB_SUBMITTED_JOB_ID,
     stub_print_jobs,
@@ -258,3 +259,44 @@ async def test_page_applies_the_default_and_the_cap(requested: int, applied: int
         await service.create(UserId.new(), "")
 
     assert len((await service.page(requested, "")).items) == applied
+
+
+async def test_print_job_for_returns_the_owners_job(service: PrintJobService) -> None:
+    print_job = await service.print_job_for(
+        STUB_SUBMITTED_JOB_ID, STUB_STUDENT_ID, sees_every_job=False
+    )
+    assert print_job.id == STUB_SUBMITTED_JOB_ID
+
+
+async def test_print_job_for_reports_another_users_job_as_unknown(
+    service: PrintJobService,
+) -> None:
+    with pytest.raises(EntityNotFound) as raised:
+        await service.print_job_for(STUB_SUBMITTED_JOB_ID, UserId.new(), sees_every_job=False)
+    assert str(raised.value) == str(EntityNotFound(STUB_SUBMITTED_JOB_ID))
+
+
+async def test_print_job_for_gives_staff_any_users_job(service: PrintJobService) -> None:
+    print_job = await service.print_job_for(
+        STUB_SUBMITTED_JOB_ID, UserId.new(), sees_every_job=True
+    )
+    assert print_job.user_id == STUB_STUDENT_ID
+
+
+async def test_page_visible_to_gives_staff_every_job(service: PrintJobService) -> None:
+    other = UserId.new()
+    await service.create(other, "")
+
+    page = await service.page_visible_to(UserId.new(), True, PAGE_SIZES.maximum, "")
+
+    assert {print_job.user_id for print_job in page.items} == {STUB_STUDENT_ID, other}
+
+
+async def test_page_visible_to_gives_a_student_only_their_own_jobs(
+    service: PrintJobService,
+) -> None:
+    await service.create(UserId.new(), "")
+
+    page = await service.page_visible_to(STUB_STUDENT_ID, False, PAGE_SIZES.maximum, "")
+
+    assert {print_job.id for print_job in page.items} == {job.id for job in stub_print_jobs()}

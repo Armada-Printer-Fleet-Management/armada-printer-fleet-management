@@ -64,7 +64,8 @@ collection's auth, so it carries `Authorization: Bearer <token>`.
 
 Sign in as another user to compare roles. The server logs `access would be denied` for a
 request your role is not allowed; see `apps/server/README.md`, "Access tokens". To send a request
-without a token, set its own auth to **No Auth**.
+without a token, set its own auth to **No Auth**. Print-job requests always need a token: as
+`student` they show only that user's jobs, as `staff` or `admin` every job.
 
 ## Uploading your own G-code
 
