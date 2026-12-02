@@ -8,10 +8,13 @@ import structlog
 from fastapi.testclient import TestClient
 
 from api.app import AppParts, build_app
-from api.common.authentication import Caller, InvalidAccessToken
+from api.common.authentication import Caller, InvalidAccessToken, Role
 from api.common.models import DependencyCheck
 from api.infrastructure.dev_data import STUB_STUDENT_ID
+from api.services.request_user import RequestUser, ResolveUser
 from tests.fake_app import FakeApp, FakeServices, fake_services
+
+STUDENT = RequestUser(STUB_STUDENT_ID, frozenset({Role.STUDENT}))
 
 
 def pytest_asyncio_loop_factories(
@@ -36,6 +39,13 @@ async def _no_token_is_valid(token: str) -> Caller:
     raise InvalidAccessToken
 
 
+def _always(user: RequestUser) -> ResolveUser:
+    async def resolve() -> RequestUser:
+        return user
+
+    return resolve
+
+
 @pytest.fixture
 def fake_app(restore_logging: None) -> Iterator[FakeApp]:
     """Builds the real app over fakes, through api/app.py as production does. Each client runs its
@@ -48,12 +58,15 @@ def fake_app(restore_logging: None) -> Iterator[FakeApp]:
             dependency_checks: Mapping[str, DependencyCheck] | None = None,
             verify: Callable[[str], Awaitable[Caller]] | None = None,
             enforce: bool = False,
+            caller: RequestUser | ResolveUser = STUDENT,
         ) -> TestClient:
             parts = fake_services() if fakes is None else fakes
+            if isinstance(caller, RequestUser):
+                caller = _always(caller)
             app = build_app(
                 AppParts(
                     services=parts.services,
-                    caller=lambda: STUB_STUDENT_ID,
+                    caller=caller,
                     verify=_no_token_is_valid if verify is None else verify,
                     enforce=enforce,
                     dependency_checks={} if dependency_checks is None else dependency_checks,

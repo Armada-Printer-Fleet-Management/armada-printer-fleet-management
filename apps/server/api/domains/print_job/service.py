@@ -1,7 +1,7 @@
 from collections.abc import Awaitable, Callable
 from datetime import datetime
 
-from core_domain.ddd import Page, Service, change_async
+from core_domain.ddd import EntityNotFound, Page, Service, change_async
 from core_domain.ids import FileId, PrinterId, PrinterQueueId, PrintJobId, UserId
 from core_domain.print_job import PrintJob
 
@@ -9,6 +9,13 @@ from api.common.paging import PageSizes
 from api.domains.print_job.repository import PrintJobRepository
 
 PAGE_SIZES = PageSizes(default=50, maximum=100)
+
+
+def _require_visible(print_job: PrintJob, user_id: UserId, sees_every_job: bool) -> None:
+    """Reports a job the user may not see exactly as an unknown one, so other users' job IDs
+    cannot be probed."""
+    if not print_job.visible_to(user_id, sees_every_job):
+        raise EntityNotFound(print_job.id)
 
 
 class PrintJobService(Service[PrintJobRepository]):
@@ -19,8 +26,25 @@ class PrintJobService(Service[PrintJobRepository]):
     async def print_job(self, print_job_id: PrintJobId) -> PrintJob:
         return await self._repository.get(print_job_id)
 
+    async def print_job_for(
+        self, print_job_id: PrintJobId, user_id: UserId, sees_every_job: bool
+    ) -> PrintJob:
+        """The job, if the user may see it."""
+        print_job = await self._repository.get(print_job_id)
+        _require_visible(print_job, user_id, sees_every_job)
+        return print_job
+
     async def page(self, page_size: int, page_token: str) -> Page[PrintJob]:
         return await self._repository.page(PAGE_SIZES.size(page_size), page_token)
+
+    async def page_visible_to(
+        self, user_id: UserId, sees_every_job: bool, page_size: int, page_token: str
+    ) -> Page[PrintJob]:
+        """Every job for someone who sees every job, otherwise only the user's own."""
+        size = PAGE_SIZES.size(page_size)
+        if sees_every_job:
+            return await self._repository.page(size, page_token)
+        return await self._repository.page_for_user(user_id, size, page_token)
 
     async def create(self, user_id: UserId, user_notes: str) -> PrintJob:
         print_job = PrintJob.create(user_id, user_notes, self._clock())
@@ -28,30 +52,44 @@ class PrintJobService(Service[PrintJobRepository]):
         return print_job
 
     async def attach_new_file(
-        self, print_job_id: PrintJobId, new_file: Callable[[], Awaitable[FileId]]
+        self,
+        print_job_id: PrintJobId,
+        user_id: UserId,
+        sees_every_job: bool,
+        new_file: Callable[[], Awaitable[FileId]],
     ) -> PrintJob:
-        """Attaches the file new_file creates. It is called only once the job is known to accept
-        a file, so a refused job leaves no file behind."""
+        """Attaches the file new_file creates. It is called only once the user is known to see the
+        job and the job to accept a file, so a refusal leaves no file behind."""
         now = self._clock()
 
         async def rule(print_job: PrintJob) -> None:
+            _require_visible(print_job, user_id, sees_every_job)
             print_job.require_can_attach_file()
             print_job.attach_file(await new_file(), now)
 
         return await change_async(self._repository, print_job_id, rule)
 
-    async def draft_file(self, print_job_id: PrintJobId) -> FileId:
-        return (await self._repository.get(print_job_id)).draft_file()
+    async def draft_file(
+        self, print_job_id: PrintJobId, user_id: UserId, sees_every_job: bool
+    ) -> FileId:
+        return (await self.print_job_for(print_job_id, user_id, sees_every_job)).draft_file()
 
-    async def detach_file(self, print_job_id: PrintJobId) -> PrintJob:
+    async def detach_file(
+        self, print_job_id: PrintJobId, user_id: UserId, sees_every_job: bool
+    ) -> PrintJob:
         now = self._clock()
-        return await change_async(
-            self._repository, print_job_id, lambda print_job: print_job.detach_file(now)
-        )
+
+        def rule(print_job: PrintJob) -> None:
+            _require_visible(print_job, user_id, sees_every_job)
+            print_job.detach_file(now)
+
+        return await change_async(self._repository, print_job_id, rule)
 
     async def submit(
         self,
         print_job_id: PrintJobId,
+        user_id: UserId,
+        sees_every_job: bool,
         is_uploaded: Callable[[FileId], Awaitable[bool]],
         printer_queue_id: PrinterQueueId,
     ) -> PrintJob:
@@ -60,6 +98,7 @@ class PrintJobService(Service[PrintJobRepository]):
         now = self._clock()
 
         async def rule(print_job: PrintJob) -> None:
+            _require_visible(print_job, user_id, sees_every_job)
             file_id = print_job.file_id
             uploaded = file_id is not None and await is_uploaded(file_id)
             print_job.submit(uploaded, printer_queue_id, now)
