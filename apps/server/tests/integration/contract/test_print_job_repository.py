@@ -42,9 +42,10 @@ def repository(request: pytest.FixtureRequest) -> PrintJobRepository:
     return factory(request)
 
 
-def job(minutes: int = 0) -> PrintJob:
+def job(minutes: int = 0, user_id: UserId | None = None) -> PrintJob:
     time = START + timedelta(minutes=minutes)
-    return PrintJob(PrintJobId.new(), UserId.new(), PrintJobStatus.DRAFT, time, time, "notes")
+    owner = UserId.new() if user_id is None else user_id
+    return PrintJob(PrintJobId.new(), owner, PrintJobStatus.DRAFT, time, time, "notes")
 
 
 async def saved(repository: PrintJobRepository, count: int) -> list[PrintJob]:
@@ -97,6 +98,46 @@ async def test_a_page_that_holds_the_rest_has_no_next_token(repository: PrintJob
     page = await repository.page(2, "")
     assert len(page.items) == 2
     assert page.next_page_token == ""
+
+
+async def saved_for(repository: PrintJobRepository, owners: list[UserId]) -> list[PrintJob]:
+    """One job per owner in the list, a minute apart in that order."""
+    jobs = [job(minutes, owner) for minutes, owner in enumerate(owners)]
+    for print_job in jobs:
+        await repository.save(print_job)
+    return jobs
+
+
+async def test_page_for_user_returns_only_that_users_jobs_newest_first(
+    repository: PrintJobRepository,
+) -> None:
+    user, other = UserId.new(), UserId.new()
+    jobs = await saved_for(repository, [user, other, user, other, user])
+
+    page = await repository.page_for_user(user, 10, "")
+
+    owned = [print_job.id for print_job in reversed(jobs) if print_job.user_id == user]
+    assert [print_job.id for print_job in page.items] == owned
+    assert page.next_page_token == ""
+
+
+async def test_page_for_user_tokens_page_through_only_that_users_jobs(
+    repository: PrintJobRepository,
+) -> None:
+    user, other = UserId.new(), UserId.new()
+    jobs = await saved_for(repository, [user, other, other, user, other, user, user])
+
+    paged: list[PrintJobId] = []
+    token = ""
+    while True:
+        page = await repository.page_for_user(user, 2, token)
+        paged += [print_job.id for print_job in page.items]
+        token = page.next_page_token
+        if not token:
+            break
+
+    owned = [print_job.id for print_job in reversed(jobs) if print_job.user_id == user]
+    assert paged == owned
 
 
 async def test_page_of_an_empty_repository(repository: PrintJobRepository) -> None:

@@ -66,10 +66,14 @@ class SqlRepository:
         entity: Callable[[sa.RowMapping], EntityT],
         page_size: int,
         page_token: str,
+        where: sa.ColumnElement[bool] | None = None,
     ) -> Page[EntityT]:
-        """A page of the table's rows, newest first by (created_at, id)."""
+        """A page of the table's rows, newest first by (created_at, id), of only the rows
+        matching where when it is given."""
         key = table.c.created_at, table.c.id
         query = sa.select(table).order_by(*(column.desc() for column in key))
+        if where is not None:
+            query = query.where(where)
         if page_token:
             query = query.where(sa.tuple_(*key) < decode_token(page_token))
         # One extra row says whether another page follows, without a COUNT.

@@ -73,3 +73,14 @@ class SqlPrintJobRepository(SqlRepository, PrintJobRepository):
 
     async def page(self, page_size: int, page_token: str) -> Page[PrintJob]:
         return await self._newest_first_page(_print_jobs, _print_job, page_size, page_token)
+
+    async def page_for_user(
+        self, user_id: UserId, page_size: int, page_token: str
+    ) -> Page[PrintJob]:
+        return await self._newest_first_page(
+            _print_jobs,
+            _print_job,
+            page_size,
+            page_token,
+            where=_print_jobs.c.user_id == user_id.value,
+        )

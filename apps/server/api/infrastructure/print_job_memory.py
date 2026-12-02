@@ -5,7 +5,7 @@ from collections.abc import Iterable
 from dataclasses import replace
 
 from core_domain.ddd import EntityNotFound, Page
-from core_domain.ids import PrintJobId
+from core_domain.ids import PrintJobId, UserId
 from core_domain.print_job import PrintJob
 
 from api.domains.print_job.repository import PrintJobRepository
@@ -26,5 +26,14 @@ class InMemoryPrintJobRepository(PrintJobRepository):
         self._print_jobs[entity.id] = replace(entity)
 
     async def page(self, page_size: int, page_token: str) -> Page[PrintJob]:
-        page = newest_first_page(self._print_jobs.values(), page_size, page_token)
+        return self._copied(newest_first_page(self._print_jobs.values(), page_size, page_token))
+
+    async def page_for_user(
+        self, user_id: UserId, page_size: int, page_token: str
+    ) -> Page[PrintJob]:
+        owned = (job for job in self._print_jobs.values() if job.user_id == user_id)
+        return self._copied(newest_first_page(owned, page_size, page_token))
+
+    @staticmethod
+    def _copied(page: Page[PrintJob]) -> Page[PrintJob]:
         return Page([replace(job) for job in page.items], page.next_page_token)
