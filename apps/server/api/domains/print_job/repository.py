@@ -1,7 +1,7 @@
 from abc import abstractmethod
 
 from core_domain.ddd import AbstractAsyncRepository, Page
-from core_domain.ids import PrintJobId
+from core_domain.ids import PrintJobId, UserId
 from core_domain.print_job import PrintJob
 
 
@@ -14,3 +14,9 @@ class PrintJobRepository(AbstractAsyncRepository[PrintJobId, PrintJob]):
     async def page(self, page_size: int, page_token: str) -> Page[PrintJob]:
         """Newest first. An empty token starts at the first page. Raises InvalidPageToken for a
         token this repository did not issue."""
+
+    @abstractmethod
+    async def page_for_user(
+        self, user_id: UserId, page_size: int, page_token: str
+    ) -> Page[PrintJob]:
+        """The user's own jobs, paged as page() pages every job."""
