@@ -2,18 +2,31 @@
 // packages/ui-kit/src/temp/.
 
 import * as React from 'react';
-import { toJson } from '@bufbuild/protobuf';
 import { TempVerticalSlicePage, type TempSliceSection } from '@armada/ui-kit';
-import type { createApiClient, PrinterType } from '@armada/api-client';
+import {
+  createApiClient,
+  type PrinterType,
+  type PrintJob,
+} from '@armada/api-client';
 import { bundledPrint, samplePrintUrl } from '@armada/sample-prints';
 import { tempSlicerActions, type TempPrinterType } from '@armada/slicer/temp';
 import { loadSlicerEngine, slicerEngineUrl } from '@armada/slicer-engine';
-import {
-  GetPrintJobResponseSchema,
-  ListPrintJobsResponseSchema,
-} from '@armada/api-client/gen/server/v1/print_job_service_pb';
+import { PrintJobStatus } from '@armada/api-client/gen/print_job/v1/print_job_pb';
+import { useAuth } from '../lib/auth-context';
 
 type ApiClient = ReturnType<typeof createApiClient>;
+
+// The same server with no token, to show what an anonymous caller gets.
+const anonymous = createApiClient();
+
+// What the server sent, trimmed to who owns each job and the status this caller sees.
+function ownership(job: PrintJob) {
+  return {
+    printJobId: job.id?.value,
+    ownerUserId: job.userId?.value,
+    status: PrintJobStatus[job.status],
+  };
+}
 
 export function TempVerticalSlice({
   printJobs,
@@ -21,6 +34,10 @@ export function TempVerticalSlice({
   slicerConfiguration,
 }: Pick<ApiClient, 'printJobs' | 'printers' | 'slicerConfiguration'>) {
   const [printerTypes, setPrinterTypes] = React.useState<PrinterType[]>([]);
+  const { user } = useAuth();
+  const signedInAs = user
+    ? { name: user.profile.name, subject: user.profile.sub }
+    : 'nobody: sign in first';
 
   React.useEffect(() => {
     printers
@@ -31,32 +48,53 @@ export function TempVerticalSlice({
 
   const sections: TempSliceSection[] = [
     {
-      title: 'Print jobs',
-      boundary: ['Web UI', 'ConnectRPC', 'Server'],
+      title: 'Print jobs: scoped to the signed-in user',
+      boundary: ['Web UI', 'ConnectRPC', 'Server', 'Users'],
       actions: [
         {
-          label: 'ListPrintJobs',
-          run: async () =>
-            toJson(
-              ListPrintJobsResponseSchema,
-              await printJobs.listPrintJobs({ page: { pageSize: 20 } }),
-            ),
+          label: 'ListPrintJobs as you',
+          run: async () => {
+            const { printJobs: jobs } = await printJobs.listPrintJobs({
+              page: { pageSize: 100 },
+            });
+            return {
+              signedInAs,
+              owners: [...new Set(jobs.map((job) => job.userId?.value))],
+              printJobs: jobs.map(ownership),
+            };
+          },
         },
         {
-          label: 'GetPrintJob',
-          run: async () => {
-            const page = await printJobs.listPrintJobs({
-              page: { pageSize: 1 },
+          label: 'GetPrintJob by ID',
+          fields: [
+            {
+              name: 'printJobId',
+              label:
+                "Print job ID (try one of another user's from the desktop)",
+            },
+          ],
+          run: async ({ printJobId = '' }) => {
+            const { printJob } = await printJobs.getPrintJob({
+              printJobId: { value: printJobId.trim() },
             });
-            const firstJob = page.printJobs[0];
-            if (!firstJob) {
-              throw new Error('No print jobs are available to retrieve.');
-            }
-            return toJson(
-              GetPrintJobResponseSchema,
-              await printJobs.getPrintJob({ printJobId: firstJob.id }),
-            );
+            if (!printJob) throw new Error('The server sent no print job.');
+            return { signedInAs, printJob: ownership(printJob) };
           },
+        },
+        {
+          label: 'CreatePrintJob',
+          run: async () => {
+            const { printJob } = await printJobs.createPrintJob({
+              userNotes: 'Created from the vertical slice page',
+            });
+            if (!printJob) throw new Error('The server sent no print job.');
+            return { signedInAs, created: ownership(printJob) };
+          },
+        },
+        {
+          label: 'ListPrintJobs without a token',
+          run: async () =>
+            anonymous.printJobs.listPrintJobs({ page: { pageSize: 1 } }),
         },
       ],
     },

@@ -39,6 +39,7 @@ import {
   transitionPrinter,
 } from '../ipc/printer';
 import { listPrinterQueues } from '../ipc/printer-queue';
+import { session } from '../ipc/session';
 import { getSliceSettings } from '../ipc/slicer-configuration';
 
 type Action = MessageInitShape<
@@ -78,6 +79,11 @@ const STATUS_OPTIONS: TempSliceOption[] = PrintJobStatusSchema.values
     label: v.localName,
     disabled: STATUS_ACTIONS[v.number] === undefined,
   }));
+
+// Seeded user IDs share their first digits, so the end of one tells owners apart at a glance.
+function owner(job: PrintJob) {
+  return `owner …${job.userId?.value.slice(-8) ?? '?'}`;
+}
 
 async function transition(printJobId: string | undefined, action: Action) {
   if (!printJobId) throw new Error('Select a print job first.');
@@ -187,14 +193,21 @@ export function TempVerticalSlice() {
       actions: [],
     },
     {
-      title: 'Print jobs',
-      boundary: ['Desktop UI', 'IPC', 'Desktop backend', 'Connect', 'Server'],
+      title: 'Print jobs: every owner, as staff see them',
+      boundary: [
+        'Desktop UI',
+        'IPC',
+        'Desktop backend',
+        'Connect',
+        'Server',
+        'Users',
+      ],
       list: {
         items: printJobs.map((job) => ({
           key: job.id?.value ?? '',
           label: [
+            owner(job),
             filename(job),
-            `student ${job.userId?.value.slice(0, 8) ?? '?'}`,
             queueName(job),
             PrintJobStatus[job.status],
           ].join(' · '),
@@ -203,6 +216,30 @@ export function TempVerticalSlice() {
         onSelect: select,
       },
       actions: [
+        {
+          label: 'Print jobs by owner',
+          run: async () => {
+            const current = await session();
+            const byOwner: Record<
+              string,
+              { printJobId?: string; status?: string }[]
+            > = {};
+            for (const job of printJobs) {
+              const key = job.userId?.value ?? 'unknown';
+              (byOwner[key] ??= []).push({
+                printJobId: job.id?.value,
+                status: PrintJobStatus[job.status],
+              });
+            }
+            return {
+              signedInAs: current.session
+                ? `${current.session.firstName} ${current.session.lastName}`
+                : 'nobody: sign in first',
+              seesEveryJob: 'staff and admin see every job, with real statuses',
+              byOwner,
+            };
+          },
+        },
         {
           label: 'Change status',
           resetKey: selected,

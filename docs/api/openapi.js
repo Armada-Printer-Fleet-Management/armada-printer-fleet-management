@@ -2889,8 +2889,14 @@ window.OPENAPI_SPEC = {
           "400": {
             "description": "The bytes do not match the file"
           },
+          "401": {
+            "description": "Not signed in as a known user"
+          },
+          "403": {
+            "description": "The account is not active"
+          },
           "404": {
-            "description": "No such print job, or no such file"
+            "description": "No such print job, it is another user's, or no such file"
           },
           "409": {
             "description": "The print job is not a draft, or it has no file"

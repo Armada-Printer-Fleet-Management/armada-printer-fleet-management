@@ -85,6 +85,13 @@ jobs:
           provision apps/server/e2e/keycloak-e2e-client.sh
           provision infra/dev/keycloak-dev-users.sh
 
+      # The server refuses a sign-in no user is linked to, and a deploy stack is never seeded.
+      - name: Link the test users to server users
+        shell: bash
+        run: >-
+          docker compose -f infra/deploy/compose.yaml --env-file "$ENV_FILE"
+          exec -T server python - < apps/server/e2e/link_users.py
+
       - name: Run the e2e smoke tests
         working-directory: apps/server
         shell: bash

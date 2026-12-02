@@ -10,6 +10,7 @@ from api.infrastructure.dev_data import (
     STUB_FINISHED_JOB_ID,
     STUB_PRINTER_QUEUE_ID,
     STUB_PRINTING_JOB_ID,
+    STUB_STUDENT_ID,
     STUB_SUBMITTED_FILE_ID,
     STUB_SUBMITTED_JOB_ID,
     stub_print_jobs,
@@ -58,8 +59,8 @@ async def test_attach_new_file_then_submit(service: PrintJobService) -> None:
     async def new_file() -> FileId:
         return file_id
 
-    await service.attach_new_file(STUB_DRAFT_JOB_ID, new_file)
-    await service.submit(STUB_DRAFT_JOB_ID, uploaded, STUB_PRINTER_QUEUE_ID)
+    await service.attach_new_file(STUB_DRAFT_JOB_ID, STUB_STUDENT_ID, False, new_file)
+    await service.submit(STUB_DRAFT_JOB_ID, STUB_STUDENT_ID, False, uploaded, STUB_PRINTER_QUEUE_ID)
 
     stored = await service.print_job(STUB_DRAFT_JOB_ID)
     assert (stored.status, stored.file_id, stored.printer_queue_id, stored.updated_at) == (
@@ -80,7 +81,7 @@ async def test_attach_new_file_creates_no_file_for_a_job_past_draft(
         return created[-1]
 
     with pytest.raises(RuleViolation):
-        await service.attach_new_file(STUB_SUBMITTED_JOB_ID, new_file)
+        await service.attach_new_file(STUB_SUBMITTED_JOB_ID, STUB_STUDENT_ID, False, new_file)
     assert created == []
 
 
@@ -91,30 +92,30 @@ async def draft_with_file(service: PrintJobService) -> FileId:
     async def new_file() -> FileId:
         return file_id
 
-    await service.attach_new_file(STUB_DRAFT_JOB_ID, new_file)
+    await service.attach_new_file(STUB_DRAFT_JOB_ID, STUB_STUDENT_ID, False, new_file)
     return file_id
 
 
 async def test_draft_file_returns_the_stored_drafts_file(service: PrintJobService) -> None:
     file_id = await draft_with_file(service)
 
-    assert await service.draft_file(STUB_DRAFT_JOB_ID) == file_id
+    assert await service.draft_file(STUB_DRAFT_JOB_ID, STUB_STUDENT_ID, False) == file_id
 
 
 async def test_draft_file_reports_an_unknown_id(service: PrintJobService) -> None:
     with pytest.raises(EntityNotFound):
-        await service.draft_file(PrintJobId.new())
+        await service.draft_file(PrintJobId.new(), STUB_STUDENT_ID, False)
 
 
 async def test_detach_file_reports_an_unknown_id(service: PrintJobService) -> None:
     with pytest.raises(EntityNotFound):
-        await service.detach_file(PrintJobId.new())
+        await service.detach_file(PrintJobId.new(), STUB_STUDENT_ID, False)
 
 
 async def test_detach_file_saves_the_draft_without_its_file(service: PrintJobService) -> None:
     await draft_with_file(service)
 
-    assert (await service.detach_file(STUB_DRAFT_JOB_ID)).file_id is None
+    assert (await service.detach_file(STUB_DRAFT_JOB_ID, STUB_STUDENT_ID, False)).file_id is None
 
     stored = await service.print_job(STUB_DRAFT_JOB_ID)
     assert (stored.file_id, stored.updated_at) == (None, NOW)
@@ -122,7 +123,7 @@ async def test_detach_file_saves_the_draft_without_its_file(service: PrintJobSer
 
 async def test_detach_file_refused_by_the_rule_saves_nothing(service: PrintJobService) -> None:
     with pytest.raises(RuleViolation):
-        await service.detach_file(STUB_SUBMITTED_JOB_ID)
+        await service.detach_file(STUB_SUBMITTED_JOB_ID, STUB_STUDENT_ID, False)
 
     assert (await service.print_job(STUB_SUBMITTED_JOB_ID)).file_id == STUB_SUBMITTED_FILE_ID
 
@@ -138,14 +139,18 @@ async def test_submit_checks_the_upload_of_the_jobs_own_file(service: PrintJobSe
         checked.append(candidate)
         return True
 
-    await service.attach_new_file(STUB_DRAFT_JOB_ID, new_file)
-    await service.submit(STUB_DRAFT_JOB_ID, is_uploaded, STUB_PRINTER_QUEUE_ID)
+    await service.attach_new_file(STUB_DRAFT_JOB_ID, STUB_STUDENT_ID, False, new_file)
+    await service.submit(
+        STUB_DRAFT_JOB_ID, STUB_STUDENT_ID, False, is_uploaded, STUB_PRINTER_QUEUE_ID
+    )
     assert checked == [file_id]
 
 
 async def test_submit_refused_by_the_rule_saves_nothing(service: PrintJobService) -> None:
     with pytest.raises(RuleViolation):
-        await service.submit(STUB_DRAFT_JOB_ID, uploaded, STUB_PRINTER_QUEUE_ID)
+        await service.submit(
+            STUB_DRAFT_JOB_ID, STUB_STUDENT_ID, False, uploaded, STUB_PRINTER_QUEUE_ID
+        )
     assert await status(service, STUB_DRAFT_JOB_ID) is PrintJobStatus.DRAFT
 
 
@@ -258,3 +263,87 @@ async def test_page_applies_the_default_and_the_cap(requested: int, applied: int
         await service.create(UserId.new(), "")
 
     assert len((await service.page(requested, "")).items) == applied
+
+
+async def test_print_job_for_returns_the_owners_job(service: PrintJobService) -> None:
+    print_job = await service.print_job_for(
+        STUB_SUBMITTED_JOB_ID, STUB_STUDENT_ID, sees_every_job=False
+    )
+    assert print_job.id == STUB_SUBMITTED_JOB_ID
+
+
+async def test_print_job_for_reports_another_users_job_as_unknown(
+    service: PrintJobService,
+) -> None:
+    with pytest.raises(EntityNotFound) as raised:
+        await service.print_job_for(STUB_SUBMITTED_JOB_ID, UserId.new(), sees_every_job=False)
+    assert str(raised.value) == str(EntityNotFound(STUB_SUBMITTED_JOB_ID))
+
+
+async def test_print_job_for_gives_staff_any_users_job(service: PrintJobService) -> None:
+    print_job = await service.print_job_for(
+        STUB_SUBMITTED_JOB_ID, UserId.new(), sees_every_job=True
+    )
+    assert print_job.user_id == STUB_STUDENT_ID
+
+
+async def test_page_visible_to_gives_staff_every_job(service: PrintJobService) -> None:
+    other = UserId.new()
+    await service.create(other, "")
+
+    page = await service.page_visible_to(UserId.new(), True, PAGE_SIZES.maximum, "")
+
+    assert {print_job.user_id for print_job in page.items} == {STUB_STUDENT_ID, other}
+
+
+async def test_page_visible_to_gives_a_student_only_their_own_jobs(
+    service: PrintJobService,
+) -> None:
+    await service.create(UserId.new(), "")
+
+    page = await service.page_visible_to(STUB_STUDENT_ID, False, PAGE_SIZES.maximum, "")
+
+    assert {print_job.id for print_job in page.items} == {job.id for job in stub_print_jobs()}
+
+
+async def test_attach_new_file_to_another_users_job_is_unknown_and_creates_no_file(
+    service: PrintJobService,
+) -> None:
+    created: list[FileId] = []
+
+    async def new_file() -> FileId:
+        created.append(FileId.new())
+        return created[-1]
+
+    with pytest.raises(EntityNotFound):
+        await service.attach_new_file(STUB_DRAFT_JOB_ID, UserId.new(), False, new_file)
+    assert created == []
+
+
+async def test_draft_file_of_another_users_job_is_unknown(service: PrintJobService) -> None:
+    await draft_with_file(service)
+
+    with pytest.raises(EntityNotFound):
+        await service.draft_file(STUB_DRAFT_JOB_ID, UserId.new(), False)
+
+
+async def test_detach_file_from_another_users_job_is_unknown_and_keeps_the_file(
+    service: PrintJobService,
+) -> None:
+    file_id = await draft_with_file(service)
+
+    with pytest.raises(EntityNotFound):
+        await service.detach_file(STUB_DRAFT_JOB_ID, UserId.new(), False)
+    assert (await service.print_job(STUB_DRAFT_JOB_ID)).file_id == file_id
+
+
+async def test_submit_another_users_job_is_unknown_and_leaves_it_a_draft(
+    service: PrintJobService,
+) -> None:
+    await draft_with_file(service)
+
+    with pytest.raises(EntityNotFound):
+        await service.submit(
+            STUB_DRAFT_JOB_ID, UserId.new(), False, uploaded, STUB_PRINTER_QUEUE_ID
+        )
+    assert await status(service, STUB_DRAFT_JOB_ID) is PrintJobStatus.DRAFT

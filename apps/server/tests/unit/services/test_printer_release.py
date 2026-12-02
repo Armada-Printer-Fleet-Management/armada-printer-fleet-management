@@ -4,15 +4,18 @@ from datetime import timedelta
 from core_domain.ids import PrinterId, PrintJobId
 from fastapi.testclient import TestClient
 
+from api.common.authentication import Role
 from api.common.consts import API_PREFIX
 from api.infrastructure.dev_data import (
     STUB_APPROVED_JOB_ID,
     STUB_FINISHED_PRINTER_ID,
     STUB_IDLE_PRINTER_ID,
+    STUB_STAFF_ID,
     stub_printers,
 )
 from api.infrastructure.fleet.simulated_printer_server_plugin import STEP
 from api.services.printer_poller import PrinterPoller
+from api.services.request_user import RequestUser
 from tests.fake_app import FakeApp, fake_services, on_app_loop
 from tests.printers import simulated_printer_server
 from tests.rpc import Json, id_json, post
@@ -20,6 +23,7 @@ from tests.samples import Clock
 
 _PRINTERS = f"{API_PREFIX}/server.v1.PrinterService"
 _PRINT_JOBS = f"{API_PREFIX}/server.v1.PrintJobService"
+_STAFF = RequestUser(STUB_STAFF_ID, frozenset({Role.STAFF}))
 
 
 @dataclass
@@ -49,14 +53,15 @@ class Fleet:
 
 
 def printing_fleet(fake_app: FakeApp, *, faulty: bool = False) -> Fleet:
-    """The approved job assigned to the idle printer and polled once, so it is Printing."""
+    """The approved job assigned to the idle printer and polled once, so it is Printing.
+    Signed in as staff, who see the real status of every job."""
     clock = Clock()
     faulty_ids = [STUB_IDLE_PRINTER_ID] if faulty else []
     fakes = fake_services(
         clock=clock, printer_server=simulated_printer_server(stub_printers(), clock, faulty_ids)
     )
     poller = PrinterPoller(fakes.services.printers, fakes.services.print_jobs, timedelta(0))
-    fleet = Fleet(fake_app(fakes), clock, poller)
+    fleet = Fleet(fake_app(fakes, caller=_STAFF), clock, poller)
     fleet.transition_job({"assign": {"printerId": id_json(STUB_IDLE_PRINTER_ID)}})
     fleet.poll()
     return fleet

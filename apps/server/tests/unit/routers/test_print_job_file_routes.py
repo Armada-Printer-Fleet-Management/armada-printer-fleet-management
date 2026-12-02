@@ -1,8 +1,12 @@
+from core_domain.ids import UserId
 from fastapi.testclient import TestClient
 
+from api.common.authentication import Role
 from api.common.consts import API_PREFIX
-from api.infrastructure.dev_data import STUB_SUBMITTED_JOB_ID
+from api.infrastructure.dev_data import STUB_STAFF_ID, STUB_SUBMITTED_JOB_ID
 from api.routers.print_job_file import upload_path
+from api.services.request_user import RequestUser, user_resolver
+from tests.fake_app import FakeApp, fake_services
 from tests.fakes import MemoryFileStore
 from tests.print_jobs import CONTENT, file_url, new_draft, upload_slot
 
@@ -59,3 +63,41 @@ def test_a_draft_without_a_file_is_refused(file_client: TestClient) -> None:
 
     assert response.status_code == 409
     assert "This print job has no file" in response.text
+
+
+def test_uploading_to_another_users_draft_is_refused_as_an_unknown_job(
+    fake_app: FakeApp, store: MemoryFileStore
+) -> None:
+    fakes = fake_services(store=store)
+    print_job_id = new_draft(fake_app(fakes))
+    slot = upload_slot(fake_app(fakes), print_job_id)
+    another_student = RequestUser(UserId.new(), frozenset({Role.STUDENT}))
+
+    refused = fake_app(fakes, caller=another_student).put(slot["uploadUrl"], content=CONTENT)
+
+    unknown = fake_app().put(upload_path(print_job_id), content=CONTENT)
+    assert refused.status_code == unknown.status_code == 404
+    assert refused.json() == unknown.json()
+
+
+def test_staff_upload_to_any_users_draft(fake_app: FakeApp, store: MemoryFileStore) -> None:
+    fakes = fake_services(store=store)
+    slot = upload_slot(fake_app(fakes), new_draft(fake_app(fakes)))
+    staff = RequestUser(STUB_STAFF_ID, frozenset({Role.STAFF}))
+
+    response = fake_app(fakes, caller=staff).put(slot["uploadUrl"], content=CONTENT)
+
+    assert response.status_code == 204
+
+
+def test_an_upload_without_a_token_is_refused_and_not_stored(
+    fake_app: FakeApp, store: MemoryFileStore
+) -> None:
+    fakes = fake_services(store=store)
+    slot = upload_slot(fake_app(fakes), new_draft(fake_app(fakes)))
+    signed_out = fake_app(fakes, caller=user_resolver(fakes.services.users))
+
+    response = signed_out.put(slot["uploadUrl"], content=CONTENT)
+
+    assert response.status_code == 401
+    assert store.objects == {}

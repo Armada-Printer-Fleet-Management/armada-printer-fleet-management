@@ -57,13 +57,20 @@ For a local deploy stack:
    `invalid_grant` while any is missing. Set a password under **Credentials** with **Temporary**
    off; the realm's policy needs 8 characters with an upper case letter, a lower case letter and a
    digit. Assign the `student` or `staff` realm role under **Role mapping**.
+5. Link each test user to a server user, or every print job call is refused with 401 `no user is
+   linked to this sign-in`. Add a row to the `users` table of the stack's `armada` database whose
+   `identity_provider_ref` is the Keycloak user's **ID**.
+
+Steps 4 and 5 can be scripted as CI does below, which creates `student@example.com` and
+`staff@example.com`.
 
 ## In CI
 
 Every pull request runs the suite in `.github/workflows/e2e.ci.yml`, against a deploy stack built
 from that pull request and started inside the job. The job prepares its target the same way as
 above, with scripts rather than the console: `keycloak-e2e-client.sh` beside this file creates the
-e2e client, and `infra/dev/keycloak-dev-users.sh` creates the `student` and `staff` users. Their
+e2e client, and `infra/dev/keycloak-dev-users.sh` creates the `student` and `staff` users.
+`link_users.py`, run inside the server container, then adds the server users they sign in as. The
 secrets are generated in the job, so it needs no repository secrets. The results appear in the
 run's summary and in a comment on the pull request.
 
