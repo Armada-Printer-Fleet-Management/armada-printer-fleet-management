@@ -31,6 +31,9 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
   },
+  // Every asset is its own file, never an inline data: URL, which the deployed Content Security
+  // Policy blocks.
+  build: { assetsInlineLimit: 0 },
   // The slicer's job worker is a module, since it imports the engine.
   worker: { format: 'es' },
   resolve: {

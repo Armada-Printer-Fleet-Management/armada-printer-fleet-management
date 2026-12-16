@@ -1,6 +1,7 @@
 import { isThemePreference, type ThemePreference } from '@armada/ui-kit';
 
-// index.html reads the same key before the app loads, so the first paint is in the right theme.
+// public/theme-init.js reads the same key before the app loads, so the first paint is in the right
+// theme.
 const KEY = 'armada.theme-preference';
 
 /** This browser's stored choice, or "system" when there is none or storage is unavailable. */

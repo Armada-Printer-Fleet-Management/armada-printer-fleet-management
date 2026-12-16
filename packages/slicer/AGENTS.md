@@ -57,6 +57,8 @@ feature gate. The root `AGENTS.md` and `packages/slicer-engine/AGENTS.md` still 
   return `print_preparation.validation.v1.PrintViolation`s. Never add a rule here.
 - **A component that only some users may see** declares its `SlicerFeature` through
   `SlicerFeatureGate`; the app decides which features are on with `SlicerFeatureProvider`.
+- **In the web app the slicer runs under a Content Security Policy.** Read _Content Security
+  Policy_ in `apps/web/AGENTS.md` before changing how the engine or its worker is loaded.
 
 ## The test prints
 
