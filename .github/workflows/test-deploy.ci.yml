@@ -268,6 +268,34 @@ jobs:
           fi
           echo "::endgroup::"
 
+          echo "::group::Caddy sends each route its security headers"
+          # Compares whole values with infra/deploy/Caddyfile, so a policy changed on purpose is
+          # changed here too. Keycloak's pages keep the values Keycloak sends itself.
+          header_is() {
+            local path=$1 name=$2 expected=$3 actual
+            actual=$(curl -fsS -D - -o /dev/null "http://localhost$path" | tr -d '\r' \
+              | { grep -i "^$name:" || true; } | cut -d ' ' -f 2-)
+            if [ "$actual" != "$expected" ]; then
+              echo "::error::$path sent $name '$actual', expected '$expected'"
+              exit 1
+            fi
+            echo "ok: $path $name"
+          }
+          app_csp="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+          api_csp="default-src 'none'; frame-ancestors 'none'"
+          docs_csp="default-src 'none'; script-src 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://fastapi.tiangolo.com https://cdn.jsdelivr.net; connect-src 'self'; worker-src blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+          header_is / Content-Security-Policy "$app_csp"
+          header_is / X-Content-Type-Options nosniff
+          header_is / Referrer-Policy strict-origin-when-cross-origin
+          header_is /api/health_check Content-Security-Policy "$api_csp"
+          header_is /api/openapi.json Content-Security-Policy "$api_csp"
+          header_is /api/docs Content-Security-Policy "$docs_csp"
+          header_is /api/redoc Content-Security-Policy "$docs_csp"
+          header_is /auth/realms/armada/account Content-Security-Policy \
+            "frame-src 'self'; frame-ancestors 'self'; object-src 'none';"
+          header_is /auth/realms/armada/account Referrer-Policy no-referrer
+          echo "::endgroup::"
+
           echo "::group::Automatic updates wait for the update window"
           timer=/etc/systemd/system/armada-update.timer.d
           [ ! -e "$timer/window.conf" ]

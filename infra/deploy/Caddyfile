@@ -7,6 +7,13 @@
 
 {$DOMAIN} {
 	handle /api/* {  # API requests, path unchanged
+		# The API answers with data a browser never renders, so its responses may load nothing. The
+		# Swagger UI and ReDoc pages are HTML that FastAPI builds from CDN scripts, fonts and inline
+		# script, so they get their own policy.
+		@docs path /api/docs /api/docs/* /api/redoc
+		@data not path /api/docs /api/docs/* /api/redoc
+		header @data Content-Security-Policy "default-src 'none'; frame-ancestors 'none'"
+		header @docs Content-Security-Policy "default-src 'none'; script-src 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://fastapi.tiangolo.com https://cdn.jsdelivr.net; connect-src 'self'; worker-src blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 		reverse_proxy server:8000
 	}
 
@@ -28,15 +35,22 @@
 		max_size 500MB  # larger bodies get a 413
 	}
 
+	# Every response, Keycloak's included. A "?" header is only a default, so Keycloak's own, often
+	# stricter, values win on its pages. HSTS is the exception: a browser keeps one policy per host,
+	# so it replaces Keycloak's own and the whole site has this one value. Browsers ignore HSTS sent
+	# over plain HTTP, so a ":80" test machine is unaffected.
 	header {
-		X-Content-Type-Options nosniff                                 # no file type guessing
-		Referrer-Policy strict-origin-when-cross-origin                # share only our origin
-		Permissions-Policy "camera=(), microphone=(), geolocation=()"  # unused browser features off
-		Content-Security-Policy "frame-ancestors 'none'"               # no embedding in frames
-		-Server                                                        # hide server software
+		Strict-Transport-Security "max-age=300"                         # HTTPS only, for 5 minutes
+		?X-Content-Type-Options nosniff                                 # no file type guessing
+		?Referrer-Policy strict-origin-when-cross-origin                # share only our origin
+		?Permissions-Policy "camera=(), microphone=(), geolocation=()"  # unused browser features off
+		-Server                                                         # hide server software
 	}
 
 	handle {  # everything else: the single-page app
+		# Only our own files may load, so no inline script or style. 'wasm-unsafe-eval' lets the
+		# slicer compile its WebAssembly engine; JavaScript eval stays blocked.
+		header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 		root * /srv
 		try_files {path} /index.html  # unknown paths load the app
 		file_server
