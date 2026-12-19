@@ -15,6 +15,8 @@ class PrinterStatus(Enum):
     PRINTING = auto()
     FINISHED = auto()
     ERROR = auto()
+    BUSY = auto()
+    PAUSED = auto()
 
 
 @dataclass(frozen=True, order=True)

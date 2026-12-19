@@ -142,6 +142,10 @@ class PrintJob(Entity[PrintJobId]):
         self.printer_id = printer_id
         self.updated_at = now
 
+    def holds_printer(self) -> bool:
+        """Whether its printer must stay as it is until this job settles as Finished or Failed."""
+        return self.status in (PrintJobStatus.ASSIGNED, PrintJobStatus.PRINTING)
+
     def can_start_printing(self, printer_printing: bool) -> bool:
         return self.status is PrintJobStatus.ASSIGNED and printer_printing
 

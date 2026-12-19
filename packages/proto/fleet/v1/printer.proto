@@ -21,6 +21,10 @@ enum PrinterStatus {
   PRINTER_STATUS_FINISHED = 4;
   // Reported a fault that needs attention.
   PRINTER_STATUS_ERROR = 5;
+  // Doing something other than printing, such as homing or heating. Cannot take a job yet.
+  PRINTER_STATUS_BUSY = 6;
+  // Holding a job that is paused part way through.
+  PRINTER_STATUS_PAUSED = 7;
 }
 
 // A physical printer.

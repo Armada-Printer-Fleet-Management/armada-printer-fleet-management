@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Printer server</title>
+<link rel="stylesheet" href="shared/docs.css">
+</head>
+<body data-depth="0">
+<div class="layout">
+<nav></nav>
+<main>
+
+<h1>Printer server</h1>
+<p class="lede">
+  The printer server is the only part of Armada that talks to printers. It runs commands and
+  reports what it sees. The application server decides what that means, such as changing a job's
+  state or sending a notification. This page is the design. The interfaces are in
+  <code>packages/plugin-api</code>, the server's fleet domain and <code>printer_server/v1</code>.
+</p>
+
+<h2 id="summary">In short</h2>
+
+<ul>
+  <li><strong>It runs commands and reports status.</strong> It never changes a job's state, sends a
+    notification or makes a business decision. Those stay in the application server.</li>
+  <li><strong>A command never runs twice.</strong> Every command carries a command ID, and a retry
+    returns the first result. <a href="#command-id-today">One gap remains</a>.</li>
+  <li><strong>Adapters do the talking.</strong> One adapter per service that reaches printers,
+    not per printer model. The first two are PrusaLink and the simulator.</li>
+</ul>
+
+<h2 id="functions">Common functions</h2>
+
+<p>These are the same for every deployment. Each one calls the adapter for that printer.</p>
+
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Function</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>dispatch(command ID, printer, file)</code></td>
+      <td>Checks the file's size and SHA-256, uploads it and starts the print.</td></tr>
+    <tr><td><code>cancel(command ID, printer, print job)</code></td>
+      <td>Cancels the job's print. It is refused if the printer is holding a different job, so a
+        late cancel never stops the next print. It stays pending until the printer confirms it has stopped.</td></tr>
+    <tr><td><code>release(command ID, printer)</code></td>
+      <td>Marks a Finished or Error printer as ready again. Only staff do this, from the desktop
+        app; nothing releases a printer on its own. It is refused while the printer's job is still
+        Assigned or Printing, so staff mark the job finished or failed first.
+        <strong>To confirm</strong>: this may only be Armada's own record, not a printer command.
+        See <a href="#open">open questions</a>.</td></tr>
+    <tr><td><code>status(printer)</code></td>
+      <td>Returns Idle, Busy, Printing, Paused, Finished, Error or Offline, with progress, the
+        current file, the print job it is holding and the time it was observed. Busy means doing something other than printing,
+        such as homing.</td></tr>
+    <tr><td><code>capabilities(printer)</code></td>
+      <td>Says which optional features the printer supports, such as pause or a camera.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2 id="command-id">Command IDs: a retry never starts a print twice</h2>
+
+<ul>
+  <li>The application server makes one command ID for each action that changes a printer. One
+    click on Dispatch is one ID.</li>
+  <li>If the request times out and is retried, the same ID is sent again.</li>
+  <li>The printer server checks its command log. If it has seen the ID, it returns the result it
+    recorded and does nothing else.</li>
+  <li>Cancel and release get their own IDs. Status needs none, because reading twice does no
+    harm.</li>
+  <li>The printer never sees the ID. Adapters do exactly what they are asked.</li>
+</ul>
+
+<p id="command-id-today"><strong>Not true yet: a client retry gets a new ID.</strong> Today
+  <code>PrinterService</code> makes a new command ID on every call, and the client's assign request
+  carries no command ID. So if a client retries an assign, the retry is a new command, not a repeat
+  of the first. ARM-265 and ARM-269 must fix this: either the caller sends the ID, or the ID is
+  stored with the assignment so a retry finds it again.</p>
+
+<h2 id="layers">How the application server reaches a printer</h2>
+
+<figure class="diagram">
+  <svg viewBox="0 0 760 230" width="100%" role="img"
+       aria-label="Reads go from PrinterService to PrinterRepository, then PrinterInfrastructure, then the PrinterServerPlugin adapter port, then an adapter: the simulator or PrusaLink. Commands go from PrinterService straight to PrinterInfrastructure, each with a command ID.">
+    <defs>
+      <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" class="arrowhead" />
+      </marker>
+    </defs>
+
+    <text x="235" y="24" text-anchor="middle" class="label-title" font-size="12">application server</text>
+    <text x="610" y="24" text-anchor="middle" class="label-title" font-size="12">printer server</text>
+
+    <rect x="10" y="40" width="140" height="56" rx="8" class="box-accent" />
+    <text x="80" y="64" text-anchor="middle" class="label-title" font-size="11">PrinterService</text>
+    <text x="80" y="82" text-anchor="middle" class="label-muted" font-size="10">use cases, rules</text>
+
+    <rect x="160" y="40" width="140" height="56" rx="8" class="box" />
+    <text x="230" y="64" text-anchor="middle" class="label-title" font-size="11">PrinterRepository</text>
+    <text x="230" y="82" text-anchor="middle" class="label-muted" font-size="10">reads only</text>
+
+    <rect x="310" y="40" width="140" height="56" rx="8" class="box" />
+    <text x="380" y="64" text-anchor="middle" class="label-title" font-size="11">PrinterInfrastructure</text>
+    <text x="380" y="82" text-anchor="middle" class="label-muted" font-size="10">the way to the printer server</text>
+
+    <rect x="460" y="40" width="140" height="56" rx="8" class="box" />
+    <text x="530" y="64" text-anchor="middle" class="label-title" font-size="11">PrinterServerPlugin</text>
+    <text x="530" y="82" text-anchor="middle" class="label-muted" font-size="10">adapter port</text>
+
+    <rect x="610" y="40" width="140" height="56" rx="8" class="box-future" />
+    <text x="680" y="64" text-anchor="middle" class="label-title" font-size="11">Simulator, PrusaLink</text>
+    <text x="680" y="82" text-anchor="middle" class="label-muted" font-size="10">one adapter per service</text>
+
+    <line x1="150" y1="68" x2="157" y2="68" class="flow" marker-end="url(#arrow)" />
+    <line x1="300" y1="68" x2="307" y2="68" class="flow" marker-end="url(#arrow)" />
+    <line x1="450" y1="68" x2="457" y2="68" class="flow" marker-end="url(#arrow)" />
+    <line x1="600" y1="68" x2="607" y2="68" class="flow" marker-end="url(#arrow)" />
+
+    <path d="M80,96 L80,150 L380,150 L380,99" fill="none" class="flow" marker-end="url(#arrow)" />
+    <text x="230" y="172" text-anchor="middle" class="label-muted" font-size="11">dispatch, cancel, release</text>
+    <text x="230" y="190" text-anchor="middle" class="label-muted" font-size="11">each with its own command ID</text>
+  </svg>
+  <figcaption>
+    Reads go along the top: the service asks the repository for a printer, and the repository asks
+    the printer server. Commands skip the repository and go straight to the printer server. The
+    repository stays the one place a printer entity comes from. Today the simulator runs inside the
+    application server, behind the same interfaces, until the printer server runs on its own.
+  </figcaption>
+</figure>
+
+<h2 id="inside">Built into the printer server</h2>
+
+<p>These are designed here and built in later work.</p>
+
+<ul>
+  <li><strong>Command log.</strong> Every command and its result, keyed by command ID. Both
+    servers keep a record: the application server records what it asked for, and the printer
+    server records what it actually sent.</li>
+  <li><strong>Command lanes.</strong> One ordered lane per printer, so commands to one printer run
+    one at a time.</li>
+  <li><strong>Polling.</strong> Every 5 seconds by default. It runs apart from the lanes, with a
+    limit on how many printers are polled at once. A long upload to one printer never stops the
+    others from updating.</li>
+  <li><strong>Status push.</strong> Batched every 5 seconds. Errors and finished prints are sent
+    at once. Reports are held while the application server is down and sent when it is back.
+    <strong>Still open:</strong> how the push travels, and which server opens the connection, is
+    decided in ARM-266. The proto has no push call until then.</li>
+  <li><strong>Full pull.</strong> After either server restarts, the application server pulls the
+    full state once to catch up. This is <code>ListPrinterStatus</code>.</li>
+</ul>
+
+<h2 id="adapters">Adapters</h2>
+
+<ul>
+  <li><strong>One adapter per service, not per model.</strong> The PrusaLink adapter covers every
+    printer that PrusaLink supports, such as the MK4S and the Core One. Where models differ, the
+    adapter says so through its capabilities.</li>
+  <li>The adapter interface can upload, start, pause, resume, cancel, read status and report
+    capabilities. Nothing in the application server asks for a pause or resume yet.</li>
+  <li>Config chooses an adapter for each printer, so one site can mix real and simulated
+    printers.</li>
+  <li>The first adapters are PrusaLink and the simulator. Others can be added later through the
+    same interface.</li>
+</ul>
+
+<h2 id="simulator">Simulator view</h2>
+
+<p>
+  The printer server shows this view when it runs locally with simulated printers. It is for
+  development and for the Design Fair demo, where real printers are too slow for a short pitch
+  given many times.
+</p>
+
+<ul>
+  <li><strong>View mode.</strong> Printers only, readable at a glance. Each printer shows a Benchy
+    that grows with progress, its state, percent and time left.</li>
+  <li><strong>Details mode.</strong> Click a printer to see its job, layer, queue, filament,
+    temperatures and recent events. Its controls are Start print, Finish print, Cause error and
+    Clear bed.</li>
+</ul>
+
+<h2 id="open">Open questions</h2>
+
+<ul>
+  <li><strong>What release does on a real printer</strong> (ARM-270). It may only be Armada's own
+    record and not a printer command.</li>
+  <li><strong>How status is pushed</strong> (ARM-266). The direction and the transport are not
+    decided.</li>
+  <li><strong>Where the command log is stored.</strong> SQLite on the printer server's host is a
+    proposal, not a decision.</li>
+</ul>
+
+<section class="ai-statement">
+  <h2>AI Use Statement</h2>
+  <dl>
+    <dt>Tool</dt><dd>Claude Code (Opus 5.5)</dd>
+    <dt>Mode</dt><dd>Local</dd>
+    <dt>Output</dt><dd>this page's text and diagram, written from the design the developer set out in the ticket and agreed with the team</dd>
+    <dt>Data</dt><dd>none</dd>
+    <dt>Verified</dt><dd>Reviewed document to confirm design description matches our expectations and maintains clarity.</dd>
+  </dl>
+  <p>
+    Required by the project's <a href="../.integrity/POLICY.md">AI use policy</a>. The
+    verification field is written by a developer, never by an agent.
+  </p>
+</section>
+
+</main>
+</div>
+<script src="shared/nav.js"></script>
+</body>
+</html>
