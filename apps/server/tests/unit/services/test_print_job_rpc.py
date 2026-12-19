@@ -22,9 +22,9 @@ from api.infrastructure.dev_data import (
     STUB_SUBMITTED_JOB_ID,
 )
 from api.infrastructure.file_memory import InMemoryFileRepository
+from api.infrastructure.fleet.simulated_printer_server_plugin import STEP
 from api.infrastructure.print_job_memory import InMemoryPrintJobRepository
 from api.infrastructure.printer_queue_memory import InMemoryPrinterQueueRepository
-from api.infrastructure.printer_server_mock import STEP
 from api.routers.print_job_file import upload_path
 from api.services.printer_poller import PrinterPoller
 from tests.fake_app import FakeApp, fake_services, on_app_loop

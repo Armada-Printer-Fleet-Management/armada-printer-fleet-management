@@ -1,9 +1,9 @@
 from core_domain.ddd import Unavailable
-from core_domain.fleet import Printer
-from core_domain.ids import PrinterId, PrinterQueueId
+from core_domain.ids import PrinterQueueId
 from core_domain.queue import PrinterQueue
 from fastapi.testclient import TestClient
 from httpx2 import Response
+from plugin_api.printer_server import PrinterReport, PrinterServerPluginError
 
 from api.common.consts import API_PREFIX
 from api.infrastructure.dev_data import (
@@ -12,8 +12,9 @@ from api.infrastructure.dev_data import (
     STUB_PRINTER_QUEUE_ID,
     stub_printers,
 )
+from api.infrastructure.fleet.local_printer_server import LocalPrinterServer
+from api.infrastructure.fleet.simulated_printer_server_plugin import SimulatedPrinterServerPlugin
 from api.infrastructure.printer_queue_memory import InMemoryPrinterQueueRepository
-from api.infrastructure.printer_server_mock import MockPrinterServer
 from tests.fake_app import FakeApp, fake_services
 from tests.rpc import id_json, post
 from tests.samples import NOW
@@ -103,13 +104,14 @@ def test_get_printer_queue_reports_an_unknown_id(client: TestClient) -> None:
     assert post(client, f"{_QUEUES}/GetPrinterQueue", body, 404)["code"] == "not_found"
 
 
-class _UnreachablePrinterServer(MockPrinterServer):
-    async def get(self, entity_id: PrinterId) -> Printer:
-        raise Unavailable("printer server") from OSError("printers.internal refused")
+class _UnreachablePrinters(SimulatedPrinterServerPlugin):
+    async def fetch(self, printer_key: str) -> PrinterReport:
+        raise PrinterServerPluginError("printers.internal refused")
 
 
 def test_a_printer_server_outage_is_unavailable_without_its_cause(fake_app: FakeApp) -> None:
-    server = _UnreachablePrinterServer(stub_printers(), lambda: NOW)
+    plugin = _UnreachablePrinters({}, lambda: NOW)
+    server = LocalPrinterServer(plugin, stub_printers(), lambda: NOW)
     client = fake_app(fake_services(printer_server=server))
 
     body = post(

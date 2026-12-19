@@ -10,6 +10,16 @@ from core_domain.queue import PrinterQueue
 NOW = datetime(2026, 10, 7, 12, 0, tzinfo=UTC)
 
 
+class Clock:
+    """A fake clock that starts at NOW and moves only when a test moves it."""
+
+    def __init__(self) -> None:
+        self.now = NOW
+
+    def __call__(self) -> datetime:
+        return self.now
+
+
 def printer_queue(
     is_active: bool, *, minutes: int = 0, printer_queue_id: PrinterQueueId | None = None
 ) -> PrinterQueue:

@@ -1,5 +1,8 @@
-from datetime import timedelta
+from collections.abc import Callable, Iterable
+from datetime import datetime, timedelta
 
+from core_domain.fleet import Printer
+from core_domain.ids import PrinterId
 from organization_info import read
 from proto_utils.gen.organization.v1 import organization_info_pb2
 from proto_utils.mappers import AgreementMapper
@@ -32,14 +35,35 @@ from api.infrastructure.dev_data import (
     stub_printers,
 )
 from api.infrastructure.file_sql import SqlFileRepository
+from api.infrastructure.fleet.local_printer_server import (
+    LocalPrinterServer,
+    printer_key,
+    starting_report,
+)
+from api.infrastructure.fleet.printer_server_printers import PrinterServerPrinters
+from api.infrastructure.fleet.simulated_printer_server_plugin import SimulatedPrinterServerPlugin
 from api.infrastructure.postgres_database import PostgresDatabase
 from api.infrastructure.print_job_sql import SqlPrintJobRepository
 from api.infrastructure.printer_queue_memory import InMemoryPrinterQueueRepository
-from api.infrastructure.printer_server_mock import MockPrinterServer
 from api.infrastructure.slice_profile_stub import StubSliceProfiles
 from api.infrastructure.user_sql import SqlUserRepository
 from api.plugins import build_file_store, build_identity_directory, build_token_verifier
 from api.services.printer_poller import PrinterPoller
+
+
+def simulated_printer_server(
+    printers: Iterable[Printer],
+    clock: Callable[[], datetime],
+    faulty_printer_ids: Iterable[PrinterId] = (),
+) -> LocalPrinterServer:
+    """These printers, simulated behind the in-process printer server."""
+    printers = list(printers)
+    plugin = SimulatedPrinterServerPlugin(
+        {printer_key(printer.id): starting_report(printer) for printer in printers},
+        clock,
+        [printer_key(printer_id) for printer_id in faulty_printer_ids],
+    )
+    return LocalPrinterServer(plugin, printers, clock)
 
 
 def production_parts() -> AppParts:
@@ -58,16 +82,14 @@ def production_parts() -> AppParts:
 
     print_job_service = PrintJobService(SqlPrintJobRepository(database), clock)
     file_service = FileService(SqlFileRepository(database), files, clock)
-
     # In memory services need to seeded directly unlike the SQL databases.
     dev_data = DevDataSettings().dev_data
-    printer_service = PrinterService(
-        MockPrinterServer(
-            stub_printers() if dev_data else stub_idle_printers(),
-            clock,
-            faulty_printer_ids=[STUB_FAULTY_PRINTER_ID],
-        )
+    printer_server = simulated_printer_server(
+        stub_printers() if dev_data else stub_idle_printers(),
+        clock,
+        faulty_printer_ids=[STUB_FAULTY_PRINTER_ID],
     )
+    printer_service = PrinterService(PrinterServerPrinters(printer_server), printer_server, clock)
     printer_queue_service = PrinterQueueService(
         InMemoryPrinterQueueRepository(stub_printer_queues())
     )
@@ -113,7 +135,7 @@ def production_parts() -> AppParts:
         verify=access_tokens.verify,
         enforce=AuthSettings().enforce,
         dependency_checks=dependency_checks,
-        resources=[files, database, access_tokens, accounts],
+        resources=[files, database, access_tokens, accounts, printer_server],
         background=[printer_poller.run],
     )
 

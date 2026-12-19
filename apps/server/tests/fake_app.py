@@ -19,7 +19,7 @@ from api.domains.auth.repository import UserRepository
 from api.domains.auth.service import UserService
 from api.domains.content_asset.repository import FileRepository
 from api.domains.content_asset.service import FileService
-from api.domains.fleet.repository import PrinterRepository
+from api.domains.fleet.printer_server import PrinterInfrastructure
 from api.domains.fleet.service import PrinterService
 from api.domains.legal.repository import AgreementRepository
 from api.domains.legal.service import AgreementService
@@ -39,12 +39,13 @@ from api.infrastructure.dev_data import (
     stub_users,
 )
 from api.infrastructure.file_memory import InMemoryFileRepository
+from api.infrastructure.fleet.printer_server_printers import PrinterServerPrinters
 from api.infrastructure.print_job_memory import InMemoryPrintJobRepository
 from api.infrastructure.printer_queue_memory import InMemoryPrinterQueueRepository
-from api.infrastructure.printer_server_mock import MockPrinterServer
 from api.infrastructure.slice_profile_stub import StubSliceProfiles
 from api.infrastructure.user_memory import InMemoryUserRepository
 from tests.fakes import MemoryFileStore, MemoryIdentityDirectory
+from tests.printers import simulated_printer_server
 from tests.samples import NOW
 
 
@@ -61,7 +62,7 @@ def fake_services(
     print_jobs: PrintJobRepository | None = None,
     files: FileRepository | None = None,
     store: MemoryFileStore | None = None,
-    printer_server: PrinterRepository | None = None,
+    printer_server: PrinterInfrastructure | None = None,
     printer_queues: PrinterQueueRepository | None = None,
     agreements: AgreementRepository | None = None,
     users: UserRepository | None = None,
@@ -75,7 +76,7 @@ def fake_services(
         files = InMemoryFileRepository(stub_files())
     file_store = MemoryFileStore() if store is None else store
     if printer_server is None:
-        printer_server = MockPrinterServer(stub_printers(), clock)
+        printer_server = simulated_printer_server(stub_printers(), clock)
     if printer_queues is None:
         printer_queues = InMemoryPrinterQueueRepository(stub_printer_queues())
     if agreements is None:
@@ -94,7 +95,7 @@ def fake_services(
     services = AppServices(
         print_jobs=PrintJobService(print_jobs, clock),
         files=FileService(files, storage, clock),
-        printers=PrinterService(printer_server),
+        printers=PrinterService(PrinterServerPrinters(printer_server), printer_server, clock),
         printer_queues=PrinterQueueService(printer_queues),
         agreements=AgreementService(agreements, documents, clock),
         slicer_configuration=SlicerConfigurationService(StubSliceProfiles()),

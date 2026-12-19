@@ -1,7 +1,8 @@
 from connectrpc.code import Code
 from connectrpc.errors import ConnectError
 from connectrpc.request import RequestContext
-from core_domain.ids import PrinterId
+from core_domain.ddd import EntityNotFound
+from core_domain.ids import PrinterId, PrintJobId
 from proto_utils.gen.common.v1.page_pb2 import PageResponse
 from proto_utils.gen.server.v1.printer_service_pb2 import (
     GetPrinterRequest,
@@ -16,17 +17,20 @@ from proto_utils.gen.server.v1.printer_service_pb2 import (
 from proto_utils.mappers import PrinterMapper, PrinterTypeMapper
 
 from api.domains.fleet.service import PrinterService
+from api.domains.print_job.service import PrintJobService
 from api.services.domain_errors import domain_errors_as_connect, request_id
 
 
 class PrinterServiceImplementation:
-    """The Connect handler for server.v1.PrinterService."""
+    """The Connect handler for server.v1.PrinterService. It composes the fleet domain with the
+    print_job domain where an operator action on a printer depends on its job."""
 
     _mapper = PrinterMapper()
     _type_mapper = PrinterTypeMapper()
 
-    def __init__(self, printers: PrinterService) -> None:
+    def __init__(self, printers: PrinterService, print_jobs: PrintJobService) -> None:
         self._printers = printers
+        self._print_jobs = print_jobs
 
     async def list_printers(
         self,
@@ -74,7 +78,14 @@ class PrinterServiceImplementation:
         with domain_errors_as_connect():
             match request.WhichOneof("action"):
                 case "ready":
-                    printer = await self._printers.release(printer_id)
+                    printer = await self._printers.release(printer_id, self._holds_printer)
                 case _:
                     raise ConnectError(Code.INVALID_ARGUMENT, "action must be set")
         return TransitionPrinterResponse(printer=self._mapper.to_proto(printer))
+
+    async def _holds_printer(self, print_job_id: PrintJobId) -> bool:
+        try:
+            return (await self._print_jobs.print_job(print_job_id)).holds_printer()
+        # A job the database lacks cannot be stranded, so it never blocks its printer.
+        except EntityNotFound:
+            return False
