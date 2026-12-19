@@ -1,15 +1,17 @@
 import asyncio
-from datetime import datetime, timedelta
+from dataclasses import replace
+from datetime import timedelta
 
 import pytest
-from core_domain.ddd import Page
+from core_domain.ddd import Page, RuleViolation
 from core_domain.fleet import Printer, PrinterStatus
-from core_domain.ids import PrinterId, PrintJobId
+from core_domain.ids import FileId, PrinterId, PrintJobId
 from core_domain.print_job import PrintJob, PrintJobStatus
 
 from api.domains.fleet.service import PrinterService
 from api.domains.print_job.service import PrintJobService
 from api.infrastructure.dev_data import (
+    STUB_APPROVED_FILE_ID,
     STUB_APPROVED_JOB_ID,
     STUB_FAULTY_PRINTER_ID,
     STUB_IDLE_PRINTER_ID,
@@ -18,28 +20,32 @@ from api.infrastructure.dev_data import (
     stub_print_jobs,
     stub_printers,
 )
+from api.infrastructure.fleet.local_printer_server import LocalPrinterServer
+from api.infrastructure.fleet.printer_server_printers import PrinterServerPrinters
+from api.infrastructure.fleet.simulated_printer_server_plugin import STEP
 from api.infrastructure.print_job_memory import InMemoryPrintJobRepository
-from api.infrastructure.printer_server_mock import STEP, MockPrinterServer
 from api.services.printer_poller import PrinterPoller
-from tests.samples import NOW
+from tests.printers import simulated_printer_server
+from tests.samples import Clock
 
 
-class Clock:
-    def __init__(self) -> None:
-        self.now = NOW
-
-    def __call__(self) -> datetime:
-        return self.now
+def simulated_printers(
+    clock: Clock, faulty_printer_ids: list[PrinterId] | None = None
+) -> PrinterService:
+    server = simulated_printer_server(stub_printers(), clock, faulty_printer_ids or [])
+    return PrinterService(PrinterServerPrinters(server), server, clock)
 
 
 async def dispatch_approved_job() -> tuple[Clock, PrinterService, PrintJobService, PrinterPoller]:
     clock = Clock()
-    printers = PrinterService(MockPrinterServer(stub_printers(), clock))
+    printers = simulated_printers(clock)
     print_jobs = PrintJobService(InMemoryPrintJobRepository(stub_print_jobs()), clock)
     poller = PrinterPoller(printers, print_jobs, timedelta(seconds=1))
 
     async def dispatch() -> bool:
-        printer = await printers.dispatch(STUB_IDLE_PRINTER_ID, STUB_APPROVED_JOB_ID)
+        printer = await printers.dispatch(
+            STUB_IDLE_PRINTER_ID, STUB_APPROVED_JOB_ID, STUB_APPROVED_FILE_ID
+        )
         return printer.print_job_id == STUB_APPROVED_JOB_ID
 
     await print_jobs.assign(STUB_APPROVED_JOB_ID, STUB_IDLE_PRINTER_ID, dispatch)
@@ -67,6 +73,51 @@ async def test_a_printer_that_finishes_moves_its_job_to_finished_never_completed
     assert (await print_jobs.print_job(STUB_APPROVED_JOB_ID)).status is (PrintJobStatus.FINISHED)
 
 
+class PrintersReporting(PrinterServerPrinters):
+    """Every printer that holds a job reports this status."""
+
+    def __init__(self, server: LocalPrinterServer, status: PrinterStatus) -> None:
+        super().__init__(server)
+        self._status = status
+
+    async def page(self, page_size: int, page_token: str) -> Page[Printer]:
+        page = await super().page(page_size, page_token)
+        return Page(
+            [
+                replace(printer, status=self._status) if printer.print_job_id else printer
+                for printer in page.items
+            ],
+            page.next_page_token,
+        )
+
+
+@pytest.mark.parametrize(
+    ("printer_status", "job_status"),
+    [
+        (PrinterStatus.PAUSED, PrintJobStatus.PRINTING),
+        (PrinterStatus.BUSY, PrintJobStatus.ASSIGNED),
+    ],
+)
+async def test_a_paused_printer_has_started_its_job_and_a_busy_one_has_not(
+    printer_status: PrinterStatus, job_status: PrintJobStatus
+) -> None:
+    clock = Clock()
+    server = simulated_printer_server(stub_printers(), clock)
+    printers = PrinterService(PrintersReporting(server, printer_status), server, clock)
+    print_jobs = PrintJobService(InMemoryPrintJobRepository(stub_print_jobs()), clock)
+
+    async def dispatch() -> bool:
+        printer = await printers.dispatch(
+            STUB_IDLE_PRINTER_ID, STUB_APPROVED_JOB_ID, STUB_APPROVED_FILE_ID
+        )
+        return printer.print_job_id == STUB_APPROVED_JOB_ID
+
+    await print_jobs.assign(STUB_APPROVED_JOB_ID, STUB_IDLE_PRINTER_ID, dispatch)
+    await PrinterPoller(printers, print_jobs, timedelta(seconds=1)).poll()
+
+    assert (await print_jobs.print_job(STUB_APPROVED_JOB_ID)).status is job_status
+
+
 async def test_run_keeps_polling_after_an_unexpected_error(monkeypatch: pytest.MonkeyPatch) -> None:
     _, printers, print_jobs, _ = await dispatch_approved_job()
     poller = PrinterPoller(printers, print_jobs, timedelta(0))
@@ -84,16 +135,16 @@ async def test_run_keeps_polling_after_an_unexpected_error(monkeypatch: pytest.M
     assert len(polls) == 2
 
 
-async def test_a_printer_fault_leaves_the_job_for_staff_and_ready_clears_it() -> None:
+async def test_a_printer_fault_leaves_the_job_for_staff_to_fail_before_ready_clears_it() -> None:
     clock = Clock()
-    printers = PrinterService(
-        MockPrinterServer(stub_printers(), clock, faulty_printer_ids=[STUB_IDLE_PRINTER_ID])
-    )
+    printers = simulated_printers(clock, [STUB_IDLE_PRINTER_ID])
     print_jobs = PrintJobService(InMemoryPrintJobRepository(stub_print_jobs()), clock)
     poller = PrinterPoller(printers, print_jobs, timedelta(seconds=1))
 
     async def dispatch() -> bool:
-        printer = await printers.dispatch(STUB_IDLE_PRINTER_ID, STUB_APPROVED_JOB_ID)
+        printer = await printers.dispatch(
+            STUB_IDLE_PRINTER_ID, STUB_APPROVED_JOB_ID, STUB_APPROVED_FILE_ID
+        )
         return printer.print_job_id == STUB_APPROVED_JOB_ID
 
     await print_jobs.assign(STUB_APPROVED_JOB_ID, STUB_IDLE_PRINTER_ID, dispatch)
@@ -104,7 +155,16 @@ async def test_a_printer_fault_leaves_the_job_for_staff_and_ready_clears_it() ->
     faulted = await printers.get(STUB_IDLE_PRINTER_ID)
     assert (faulted.status, faulted.progress_percent) == (PrinterStatus.ERROR, 50)
     assert (await print_jobs.print_job(STUB_APPROVED_JOB_ID)).status is (PrintJobStatus.PRINTING)
-    assert (await printers.release(STUB_IDLE_PRINTER_ID)).status is PrinterStatus.IDLE
+
+    async def holds_printer(print_job_id: PrintJobId) -> bool:
+        return (await print_jobs.print_job(print_job_id)).holds_printer()
+
+    with pytest.raises(RuleViolation):
+        await printers.release(STUB_IDLE_PRINTER_ID, holds_printer)
+    await print_jobs.fail(STUB_APPROVED_JOB_ID, "Spaghetti at half way")
+    assert (await printers.release(STUB_IDLE_PRINTER_ID, holds_printer)).status is (
+        PrinterStatus.IDLE
+    )
 
 
 def printer_with_unknown_job(clock: Clock) -> Printer:
@@ -123,11 +183,14 @@ def printer_with_unknown_job(clock: Clock) -> Printer:
     )
 
 
+def printers_with_an_unknown_job(clock: Clock) -> PrinterService:
+    server = simulated_printer_server([printer_with_unknown_job(clock), *stub_printers()], clock)
+    return PrinterService(PrinterServerPrinters(server), server, clock)
+
+
 async def test_poll_skips_a_printer_reporting_an_unknown_job() -> None:
     clock = Clock()
-    printers = PrinterService(
-        MockPrinterServer([printer_with_unknown_job(clock), *stub_printers()], clock)
-    )
+    printers = printers_with_an_unknown_job(clock)
     print_jobs = PrintJobService(InMemoryPrintJobRepository(stub_print_jobs()), clock)
 
     await PrinterPoller(printers, print_jobs, timedelta(seconds=1)).poll()
@@ -135,13 +198,13 @@ async def test_poll_skips_a_printer_reporting_an_unknown_job() -> None:
 
 async def test_an_unknown_job_does_not_stop_the_other_printers_being_applied() -> None:
     clock = Clock()
-    printers = PrinterService(
-        MockPrinterServer([printer_with_unknown_job(clock), *stub_printers()], clock)
-    )
+    printers = printers_with_an_unknown_job(clock)
     print_jobs = PrintJobService(InMemoryPrintJobRepository(stub_print_jobs()), clock)
 
     async def dispatch() -> bool:
-        printer = await printers.dispatch(STUB_IDLE_PRINTER_ID, STUB_APPROVED_JOB_ID)
+        printer = await printers.dispatch(
+            STUB_IDLE_PRINTER_ID, STUB_APPROVED_JOB_ID, STUB_APPROVED_FILE_ID
+        )
         return printer.print_job_id == STUB_APPROVED_JOB_ID
 
     await print_jobs.assign(STUB_APPROVED_JOB_ID, STUB_IDLE_PRINTER_ID, dispatch)
@@ -150,7 +213,7 @@ async def test_an_unknown_job_does_not_stop_the_other_printers_being_applied() -
     assert (await print_jobs.print_job(STUB_APPROVED_JOB_ID)).status is PrintJobStatus.PRINTING
 
 
-class TwoPagePrinterServer(MockPrinterServer):
+class TwoPagePrinters(PrinterServerPrinters):
     """Serves the seeded printers as two pages, the first three by name and then the rest."""
 
     async def page(self, page_size: int, page_token: str) -> Page[Printer]:
@@ -160,7 +223,8 @@ class TwoPagePrinterServer(MockPrinterServer):
 
 async def test_poll_reads_every_page_of_printers() -> None:
     clock = Clock()
-    printers = PrinterService(TwoPagePrinterServer(stub_printers(), clock))
+    server = simulated_printer_server(stub_printers(), clock)
+    printers = PrinterService(TwoPagePrinters(server), server, clock)
     repository = InMemoryPrintJobRepository(stub_print_jobs())
     second_job = PrintJob(
         PrintJobId.new(),
@@ -180,7 +244,8 @@ async def test_poll_reads_every_page_of_printers() -> None:
     ):
 
         async def dispatch(job_id: PrintJobId = job_id, printer_id: PrinterId = printer_id) -> bool:
-            return (await printers.dispatch(printer_id, job_id)).print_job_id == job_id
+            printer = await printers.dispatch(printer_id, job_id, FileId.new())
+            return printer.print_job_id == job_id
 
         await print_jobs.assign(job_id, printer_id, dispatch)
 

@@ -117,7 +117,8 @@ def build_app(parts: AppParts) -> FastAPI:
     )
     mount_rpc(app, HealthCheckServiceASGIApplication(health_check_handler))
     mount_rpc(app, PrintJobServiceASGIApplication(print_job_handler))
-    mount_rpc(app, PrinterServiceASGIApplication(PrinterServiceImplementation(services.printers)))
+    printer_handler = PrinterServiceImplementation(services.printers, services.print_jobs)
+    mount_rpc(app, PrinterServiceASGIApplication(printer_handler))
     mount_rpc(
         app,
         PrinterQueueServiceASGIApplication(

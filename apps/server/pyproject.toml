@@ -171,4 +171,4 @@ modules = ["api.domains.*"]
 name = "Inside a domain, the service sits above its ports"
 type = "layers"
 containers = ["api.domains.*"]
-layers = ["service", "(storage) | (accounts) | repository"]
+layers = ["service", "(storage) | (accounts) | (printer_server) | repository"]

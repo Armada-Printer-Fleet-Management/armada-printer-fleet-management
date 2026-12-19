@@ -109,7 +109,10 @@ class PrintJobServiceImplementation:
                     printer_id = request_id(PrinterId, request.assign.printer_id)
 
                     async def dispatch() -> bool:
-                        printer = await self._printers.dispatch(printer_id, print_job_id)
+                        file_id = (await self._print_jobs.print_job(print_job_id)).file_id
+                        if file_id is None:
+                            return False
+                        printer = await self._printers.dispatch(printer_id, print_job_id, file_id)
                         return printer.print_job_id == print_job_id
 
                     print_job = await self._print_jobs.assign(print_job_id, printer_id, dispatch)

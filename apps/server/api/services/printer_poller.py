@@ -44,7 +44,12 @@ class PrinterPoller:
 
     async def _apply(self, printer: Printer, print_job_id: PrintJobId) -> None:
         print_job = await self._print_jobs.print_job(print_job_id)
-        printing = printer.status in (PrinterStatus.PRINTING, PrinterStatus.FINISHED)
+        # A paused print has started. A busy printer may only be homing, so it does not count.
+        printing = printer.status in (
+            PrinterStatus.PRINTING,
+            PrinterStatus.PAUSED,
+            PrinterStatus.FINISHED,
+        )
         if print_job.can_start_printing(printer_printing=printing):
             print_job = await self._print_jobs.start_printing(print_job.id, printing)
         finished = printer.status is PrinterStatus.FINISHED
