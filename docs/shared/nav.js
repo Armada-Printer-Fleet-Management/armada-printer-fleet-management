@@ -42,6 +42,7 @@ const SECTIONS = [
       { href: "domain-architecture.html", text: "Domain architecture" },
       { href: "database-schema.html", text: "Database schema" },
       { href: "slicer-engine.html", text: "Slicer engine" },
+      { href: "printer-server.html", text: "Printer server" },
     ],
   },
   {

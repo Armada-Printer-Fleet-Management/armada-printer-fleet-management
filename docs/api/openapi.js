@@ -591,7 +591,9 @@ window.OPENAPI_SPEC = {
           "PRINTER_STATUS_IDLE",
           "PRINTER_STATUS_PRINTING",
           "PRINTER_STATUS_FINISHED",
-          "PRINTER_STATUS_ERROR"
+          "PRINTER_STATUS_ERROR",
+          "PRINTER_STATUS_BUSY",
+          "PRINTER_STATUS_PAUSED"
         ],
         "title": "PrinterStatus",
         "type": "string"

@@ -285,3 +285,33 @@ def test_fail_requires_a_reason() -> None:
     with pytest.raises(RuleViolation):
         print_job.fail("  ", LATER)
     assert print_job.status is PrintJobStatus.PRINTING
+
+
+@pytest.mark.parametrize("status", [PrintJobStatus.ASSIGNED, PrintJobStatus.PRINTING])
+def test_a_job_on_its_printer_holds_it(status: PrintJobStatus) -> None:
+    assert job(status).holds_printer()
+
+
+@pytest.mark.parametrize(
+    "status", [PrintJobStatus.FINISHED, PrintJobStatus.COMPLETED, PrintJobStatus.FAILED]
+)
+def test_a_settled_job_no_longer_holds_its_printer(status: PrintJobStatus) -> None:
+    assert not job(status).holds_printer()
+
+
+@pytest.mark.parametrize(
+    "status",
+    [
+        PrintJobStatus.DRAFT,
+        PrintJobStatus.SUBMITTED,
+        PrintJobStatus.UNDER_REVIEW,
+        PrintJobStatus.APPROVED,
+        PrintJobStatus.REJECTED,
+    ],
+)
+def test_a_job_not_yet_assigned_holds_no_printer(status: PrintJobStatus) -> None:
+    assert not job(status).holds_printer()
+
+
+def test_a_cancelled_job_holds_no_printer() -> None:
+    assert not job(PrintJobStatus.CANCELLED).holds_printer()

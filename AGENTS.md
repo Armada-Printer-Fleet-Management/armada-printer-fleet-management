@@ -84,6 +84,7 @@ Pages carry large inline SVG, so read one only when the task needs its picture.
 | `docs/domain-architecture.html` | Adding or changing a domain, entity, service or repository |
 | `docs/database-schema.html` | Adding or changing a domain, entity, table or column |
 | `docs/slicer-engine.html` | Working on slicing: the engine's build pipeline, or what runs in the browser versus Python |
+| `docs/printer-server.html` | Working on the printer server, its adapters, command IDs or the fleet domain's commands |
 | `docs/desktop.html` | Working on `apps/desktop/`: IPC, codegen, packaging or the installer |
 | `docs/desktop-logging.html` | Adding logging to desktop code, or finding a log file to debug |
 | `docs/web.html` | Working on `apps/web/`: the layout, routes, sidebar or adding a page |
