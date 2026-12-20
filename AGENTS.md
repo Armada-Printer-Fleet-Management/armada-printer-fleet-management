@@ -532,6 +532,9 @@ Shared frontend styling dependencies:
   process Tailwind's utility classes and the styling pipeline stays consistent across both apps.
 - `clsx` and `tailwind-merge` are required in `packages/ui-kit` so shared components can build
   composable class names and resolve conflicting Tailwind utilities without custom merge logic.
+- `@tanstack/react-query` is required in `apps/web` for server data: paged loading, background
+  refresh and retry, and refreshing a list from another component. The desktop frontend reaches
+  data over IPC and does not use it.
 
 Full environment setup is `/onboarding`.
 

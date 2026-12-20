@@ -102,6 +102,7 @@ export { DevToolsIcon } from './icons/dev-tools-icon';
 export { FleetIcon } from './icons/fleet-icon';
 export { HelpCircleIcon } from './icons/help-circle-icon';
 export { HomeIcon } from './icons/home-icon';
+export { ImageIcon } from './icons/image-icon';
 export { LogInIcon } from './icons/log-in-icon';
 export { LogOutIcon } from './icons/log-out-icon';
 export { MonitorIcon } from './icons/monitor-icon';

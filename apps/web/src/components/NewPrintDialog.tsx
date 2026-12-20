@@ -80,9 +80,12 @@ export function FileDetails({ file }: { file: File | null }) {
 export function NewPrintDialog({
   open,
   onClose,
+  onSubmissionEnd,
 }: {
   open: boolean;
   onClose: () => void;
+  /** Called each time a submission attempt ends, whether it worked or not. */
+  onSubmissionEnd?: () => void;
 }) {
   const [file, setFile] = useState<File | null>(null);
   const [notes, setNotes] = useState('');
@@ -133,6 +136,7 @@ export function NewPrintDialog({
     active.current = true;
     void next.start().finally(() => {
       active.current = false;
+      onSubmissionEnd?.();
     });
   }
 
@@ -141,6 +145,7 @@ export function NewPrintDialog({
     active.current = true;
     void submission.current.retry().finally(() => {
       active.current = false;
+      onSubmissionEnd?.();
     });
   }
 
