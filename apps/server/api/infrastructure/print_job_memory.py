@@ -6,10 +6,14 @@ from dataclasses import replace
 
 from core_domain.ddd import EntityNotFound, Page
 from core_domain.ids import PrintJobId, UserId
-from core_domain.print_job import PrintJob
+from core_domain.print_job import PrintJob, PrintJobStatus
 
 from api.domains.print_job.repository import PrintJobRepository
 from api.infrastructure.page import newest_first_page
+
+
+def _in(print_job: PrintJob, statuses: frozenset[PrintJobStatus] | None) -> bool:
+    return statuses is None or print_job.status in statuses
 
 
 class InMemoryPrintJobRepository(PrintJobRepository):
@@ -25,13 +29,27 @@ class InMemoryPrintJobRepository(PrintJobRepository):
     async def save(self, entity: PrintJob) -> None:
         self._print_jobs[entity.id] = replace(entity)
 
-    async def page(self, page_size: int, page_token: str) -> Page[PrintJob]:
-        return self._copied(newest_first_page(self._print_jobs.values(), page_size, page_token))
+    async def page(
+        self,
+        page_size: int,
+        page_token: str,
+        statuses: frozenset[PrintJobStatus] | None = None,
+    ) -> Page[PrintJob]:
+        matching = (job for job in self._print_jobs.values() if _in(job, statuses))
+        return self._copied(newest_first_page(matching, page_size, page_token))
 
     async def page_for_user(
-        self, user_id: UserId, page_size: int, page_token: str
+        self,
+        user_id: UserId,
+        page_size: int,
+        page_token: str,
+        statuses: frozenset[PrintJobStatus] | None = None,
     ) -> Page[PrintJob]:
-        owned = (job for job in self._print_jobs.values() if job.user_id == user_id)
+        owned = (
+            job
+            for job in self._print_jobs.values()
+            if job.user_id == user_id and _in(job, statuses)
+        )
         return self._copied(newest_first_page(owned, page_size, page_token))
 
     @staticmethod

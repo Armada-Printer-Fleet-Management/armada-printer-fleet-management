@@ -2,7 +2,7 @@ from datetime import UTC
 from typing import cast
 
 from core_domain import ids
-from core_domain.print_job import PrintJob, PrintJobStatus
+from core_domain.print_job import PrintJob, PrintJobStatus, StudentPrintJobStatus
 
 from proto_utils.gen.common.v1.time_status_pb2 import TimeStatus
 from proto_utils.gen.id.v1.file_id_pb2 import FileId
@@ -18,12 +18,30 @@ _STATUS_PREFIX = "PRINT_JOB_STATUS_"
 
 class PrintJobMapper(ProtoMapper[PrintJob, print_job_pb2.PrintJob]):
     @staticmethod
-    def status_to_proto(status: PrintJobStatus) -> print_job_pb2.PrintJobStatus:
+    def status_to_proto(
+        status: PrintJobStatus | StudentPrintJobStatus,
+    ) -> print_job_pb2.PrintJobStatus:
         # The generated stubs type Value() as a plain int, though it returns this enum's number.
         return cast(
             print_job_pb2.PrintJobStatus,
             print_job_pb2.PrintJobStatus.Value(_STATUS_PREFIX + status.name),
         )
+
+    @staticmethod
+    def status_from_proto(
+        value: int, sees_every_status: bool
+    ) -> PrintJobStatus | StudentPrintJobStatus | None:
+        """The status a caller asked for: a stored one for someone who sees every status, otherwise
+        a student one. None for a real value this caller is never shown. Raises ValueError for
+        UNSPECIFIED or a number the enum does not have."""
+        try:
+            name = print_job_pb2.PrintJobStatus.Name(value).removeprefix(_STATUS_PREFIX)
+        except ValueError:
+            raise ValueError(f"{value} is not a print job status") from None
+        if name == "UNSPECIFIED":
+            raise ValueError("A print job status must be set")
+        statuses = PrintJobStatus if sees_every_status else StudentPrintJobStatus
+        return statuses.__members__.get(name)
 
     def to_proto(self, entity: PrintJob) -> print_job_pb2.PrintJob:
         return print_job_pb2.PrintJob(

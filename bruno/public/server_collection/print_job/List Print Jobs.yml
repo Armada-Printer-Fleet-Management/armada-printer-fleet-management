@@ -16,7 +16,9 @@ http:
         "page": {
           "pageSize": 2,
           "pageToken": ""
-        }
+        },
+        "statuses": [],
+        "ownOnly": false
       }
   auth: inherit
 

@@ -88,6 +88,10 @@ message SubmitPrintJobResponse {
 message ListPrintJobsRequest {
   // Which page to return.
   common.v1.PageRequest page = 1;
+  // Only jobs whose status, as the caller sees it, is one of these. Empty returns every status.
+  repeated print_job.v1.PrintJobStatus statuses = 2;
+  // Return only the caller's own jobs, as a student sees them, whatever the caller's role.
+  bool own_only = 3;
 }
 
 // One page of jobs and their files.

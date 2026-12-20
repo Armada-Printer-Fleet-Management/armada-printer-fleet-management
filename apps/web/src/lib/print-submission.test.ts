@@ -3,6 +3,7 @@ import { FileType } from '@armada/api-client/gen/content_asset/v1/file_pb';
 import {
   CreatePrintJobResponseSchema,
   CreatePrintJobUploadResponseSchema,
+  GetPrintJobResponseSchema,
   SubmitPrintJobResponseSchema,
 } from '@armada/api-client/gen/server/v1/print_job_service_pb';
 import { create } from '@bufbuild/protobuf';
@@ -138,5 +139,57 @@ describe('print submission', () => {
     expect(getJob).toHaveBeenCalledTimes(2);
     expect(submit).toHaveBeenCalledTimes(1);
     expect(states.at(-1)?.phase).toBe('unknown');
+  });
+
+  it.each([PrintJobStatus.IN_PROGRESS, PrintJobStatus.SUBMITTED])(
+    'treats a submit reply of status %i as a success',
+    async (status) => {
+      const { submission, submit, states } = setup();
+      submit.mockResolvedValue(
+        create(SubmitPrintJobResponseSchema, {
+          printJob: { id: { value: 'job-id' }, status },
+        }),
+      );
+      await submission.start();
+      expect(states.at(-1)).toEqual({ phase: 'success' });
+    },
+  );
+
+  it('treats a lost submit reply as a success when the job is in progress', async () => {
+    const { api, submission, submit, states } = setup();
+    submit.mockRejectedValue(new Error('connection lost'));
+    vi.spyOn(api, 'getPrintJob').mockResolvedValue(
+      create(GetPrintJobResponseSchema, {
+        printJob: {
+          id: { value: 'job-id' },
+          status: PrintJobStatus.IN_PROGRESS,
+        },
+      }),
+    );
+    await submission.start();
+    expect(states.at(-1)).toEqual({ phase: 'success' });
+  });
+
+  it('reports a job still in draft as a failed submit that can be retried', async () => {
+    const { api, submission, submit, states } = setup();
+    submit.mockRejectedValueOnce(new Error('no open queue'));
+    vi.spyOn(api, 'getPrintJob').mockResolvedValue(
+      create(GetPrintJobResponseSchema, {
+        printJob: { id: { value: 'job-id' }, status: PrintJobStatus.DRAFT },
+      }),
+    );
+    await submission.start();
+    expect(states.at(-1)?.phase).toBe('failed-submit');
+    submit.mockResolvedValue(
+      create(SubmitPrintJobResponseSchema, {
+        printJob: {
+          id: { value: 'job-id' },
+          status: PrintJobStatus.IN_PROGRESS,
+        },
+      }),
+    );
+    await submission.retry();
+    expect(submit).toHaveBeenCalledTimes(2);
+    expect(states.at(-1)).toEqual({ phase: 'success' });
   });
 });

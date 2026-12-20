@@ -1,7 +1,7 @@
 import sqlalchemy as sa
 from core_domain.ddd import EntityNotFound, Page
 from core_domain.ids import FileId, PrinterId, PrinterQueueId, PrintJobId, UserId
-from core_domain.print_job import PrintJob
+from core_domain.print_job import PrintJob, PrintJobStatus
 
 from api.domains.print_job.repository import PrintJobRepository
 from api.infrastructure.enum_ids import PRINT_JOB_STATUS_IDS, by_stored_id
@@ -57,6 +57,12 @@ def _print_job(row: sa.RowMapping) -> PrintJob:
     )
 
 
+def _in(statuses: frozenset[PrintJobStatus] | None) -> sa.ColumnElement[bool] | None:
+    if statuses is None:
+        return None
+    return _print_jobs.c.status.in_([PRINT_JOB_STATUS_IDS[status] for status in statuses])
+
+
 class SqlPrintJobRepository(SqlRepository, PrintJobRepository):
     async def get(self, entity_id: PrintJobId) -> PrintJob:
         async with self._transaction() as connection:
@@ -71,16 +77,29 @@ class SqlPrintJobRepository(SqlRepository, PrintJobRepository):
     async def save(self, entity: PrintJob) -> None:
         await self._upsert(_print_jobs, _row(entity))
 
-    async def page(self, page_size: int, page_token: str) -> Page[PrintJob]:
-        return await self._newest_first_page(_print_jobs, _print_job, page_size, page_token)
+    async def page(
+        self,
+        page_size: int,
+        page_token: str,
+        statuses: frozenset[PrintJobStatus] | None = None,
+    ) -> Page[PrintJob]:
+        return await self._newest_first_page(
+            _print_jobs, _print_job, page_size, page_token, where=_in(statuses)
+        )
 
     async def page_for_user(
-        self, user_id: UserId, page_size: int, page_token: str
+        self,
+        user_id: UserId,
+        page_size: int,
+        page_token: str,
+        statuses: frozenset[PrintJobStatus] | None = None,
     ) -> Page[PrintJob]:
+        owned = _print_jobs.c.user_id == user_id.value
+        in_statuses = _in(statuses)
         return await self._newest_first_page(
             _print_jobs,
             _print_job,
             page_size,
             page_token,
-            where=_print_jobs.c.user_id == user_id.value,
+            where=owned if in_statuses is None else sa.and_(owned, in_statuses),
         )

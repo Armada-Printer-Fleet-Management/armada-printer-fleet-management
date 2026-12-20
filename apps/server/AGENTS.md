@@ -123,8 +123,14 @@ plugin or its port, and import-linter enforces it.
   `api/services/request_user.py` finds the user whose `identity_provider_ref` is the token's
   subject. Whatever `AUTH_ENFORCE` says, they refuse a request with no token or no linked
   user (`UNAUTHENTICATED`) and a user who is not active (`PERMISSION_DENIED`). Students see and
-  change only their own jobs, with the staff-only statuses shown as the student-visible ones, and
-  another user's job is reported as unknown. Staff and admin see every job.
+  change only their own jobs, and another user's job is reported as unknown. Staff and admin see
+  every job.
+- **Students are shown only six statuses**, from `StudentPrintJobStatus` in core-domain: submitted
+  is `SUBMITTED`, review and printing steps are `IN_PROGRESS`, completed is `COMPLETED`, rejected
+  is `REJECTED`, and failed or cancelled is `NOT_PRINTED`. Their jobs carry no printer or queue ID, and a refusal they can reach never names
+  the stored status. `ListPrintJobs` with `own_only` gives staff this view of their own jobs, and
+  a status filter matches statuses as the caller sees them. `TransitionPrintJob` returns the real
+  status, since the access policy allows only staff to call it.
 - Every error body is Connect-shaped, `{"code": ..., "message": ...}`, for REST routes too.
 - The issuer and the key address differ in the stacks on purpose: tokens name the public address,
   while the server fetches keys over the internal one. In the deploy stack the issuer defaults to

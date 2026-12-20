@@ -42,10 +42,14 @@ def repository(request: pytest.FixtureRequest) -> PrintJobRepository:
     return factory(request)
 
 
-def job(minutes: int = 0, user_id: UserId | None = None) -> PrintJob:
+def job(
+    minutes: int = 0,
+    user_id: UserId | None = None,
+    status: PrintJobStatus = PrintJobStatus.DRAFT,
+) -> PrintJob:
     time = START + timedelta(minutes=minutes)
     owner = UserId.new() if user_id is None else user_id
-    return PrintJob(PrintJobId.new(), owner, PrintJobStatus.DRAFT, time, time, "notes")
+    return PrintJob(PrintJobId.new(), owner, status, time, time, "notes")
 
 
 async def saved(repository: PrintJobRepository, count: int) -> list[PrintJob]:
@@ -138,6 +142,82 @@ async def test_page_for_user_tokens_page_through_only_that_users_jobs(
 
     owned = [print_job.id for print_job in reversed(jobs) if print_job.user_id == user]
     assert paged == owned
+
+
+MATCHING = frozenset({PrintJobStatus.SUBMITTED, PrintJobStatus.FAILED})
+STATUSES = [
+    PrintJobStatus.SUBMITTED,
+    PrintJobStatus.DRAFT,
+    PrintJobStatus.FAILED,
+    PrintJobStatus.DRAFT,
+    PrintJobStatus.PRINTING,
+    PrintJobStatus.SUBMITTED,
+    PrintJobStatus.FAILED,
+]
+
+
+async def saved_with(
+    repository: PrintJobRepository, user_id: UserId, other: UserId
+) -> list[PrintJob]:
+    """Each of STATUSES twice, once for user_id and once for other, a minute apart."""
+    owners = [user_id, other]
+    jobs = [
+        job(minutes, owners[minutes % 2], STATUSES[(minutes // 2) % len(STATUSES)])
+        for minutes in range(2 * len(STATUSES))
+    ]
+    for print_job in jobs:
+        await repository.save(print_job)
+    return jobs
+
+
+async def test_a_filtered_page_tokens_reach_every_matching_job_newest_first(
+    repository: PrintJobRepository,
+) -> None:
+    jobs = await saved_with(repository, UserId.new(), UserId.new())
+
+    paged: list[PrintJobId] = []
+    token = ""
+    while True:
+        page = await repository.page(2, token, MATCHING)
+        paged += [print_job.id for print_job in page.items]
+        token = page.next_page_token
+        if not token:
+            break
+
+    assert paged == [print_job.id for print_job in reversed(jobs) if print_job.status in MATCHING]
+
+
+async def test_a_filtered_page_for_user_tokens_reach_every_matching_job_newest_first(
+    repository: PrintJobRepository,
+) -> None:
+    user = UserId.new()
+    jobs = await saved_with(repository, user, UserId.new())
+
+    paged: list[PrintJobId] = []
+    token = ""
+    while True:
+        page = await repository.page_for_user(user, 2, token, MATCHING)
+        paged += [print_job.id for print_job in page.items]
+        token = page.next_page_token
+        if not token:
+            break
+
+    assert paged == [
+        print_job.id
+        for print_job in reversed(jobs)
+        if print_job.user_id == user and print_job.status in MATCHING
+    ]
+
+
+async def test_an_empty_set_of_statuses_returns_no_jobs(repository: PrintJobRepository) -> None:
+    user = UserId.new()
+    await saved_with(repository, user, UserId.new())
+
+    every_job = await repository.page(10, "", frozenset())
+    own_jobs = await repository.page_for_user(user, 10, "", frozenset())
+
+    assert (every_job.items, every_job.next_page_token) == ([], "")
+    assert (own_jobs.items, own_jobs.next_page_token) == ([], "")
 
 
 async def test_page_of_an_empty_repository(repository: PrintJobRepository) -> None:

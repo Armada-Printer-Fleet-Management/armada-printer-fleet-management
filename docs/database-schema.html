@@ -276,7 +276,7 @@
             ['user_id', 'uuid', 'ref', 'User', 'The student who submitted it.'],
             ['printer_queue_id', 'uuid?', 'ref', 'PrinterQueue', 'Set when the job is submitted.'],
             ['file_id', 'uuid?', 'ref', 'File', 'Unset while the job is a draft, before its file is uploaded.'],
-            ['status', 'enum', '', '', 'draft, submitted, under review, approved, rejected, assigned, printing, finished, completed, failed, cancelled. Screens may word these differently, such as “ready for pickup” for completed. When each status was reached is in PrintJobEvent.'],
+            ['status', 'enum', '', '', 'draft, submitted, under review, approved, rejected, assigned, printing, finished, completed, failed, cancelled, ready for pickup, picked up. Students are shown fewer: everything between submitted and ready for pickup is “in progress”, and failed or cancelled is “not printed”. When each status was reached is in PrintJobEvent.'],
             ['status_reason', 'text?', '', '', 'Why the job was rejected, failed or cancelled. Visible to the student.'],
             ['queue_position', 'int?', '', ''],
             ['printer_id', 'uuid?', 'ref', 'Printer', 'The printer the job was dispatched to.'],

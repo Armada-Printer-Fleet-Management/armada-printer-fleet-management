@@ -2,7 +2,7 @@ from abc import abstractmethod
 
 from core_domain.ddd import AbstractAsyncRepository, Page
 from core_domain.ids import PrintJobId, UserId
-from core_domain.print_job import PrintJob
+from core_domain.print_job import PrintJob, PrintJobStatus
 
 
 class PrintJobRepository(AbstractAsyncRepository[PrintJobId, PrintJob]):
@@ -11,12 +11,22 @@ class PrintJobRepository(AbstractAsyncRepository[PrintJobId, PrintJob]):
     overwrite a change saved by another request since this one loaded the job."""
 
     @abstractmethod
-    async def page(self, page_size: int, page_token: str) -> Page[PrintJob]:
-        """Newest first. An empty token starts at the first page. Raises InvalidPageToken for a
-        token this repository did not issue."""
+    async def page(
+        self,
+        page_size: int,
+        page_token: str,
+        statuses: frozenset[PrintJobStatus] | None = None,
+    ) -> Page[PrintJob]:
+        """Newest first, of only the jobs in statuses when it is given: an empty set matches no
+        job. An empty token starts at the first page. Raises InvalidPageToken for a token this
+        repository did not issue."""
 
     @abstractmethod
     async def page_for_user(
-        self, user_id: UserId, page_size: int, page_token: str
+        self,
+        user_id: UserId,
+        page_size: int,
+        page_token: str,
+        statuses: frozenset[PrintJobStatus] | None = None,
     ) -> Page[PrintJob]:
         """The user's own jobs, paged as page() pages every job."""

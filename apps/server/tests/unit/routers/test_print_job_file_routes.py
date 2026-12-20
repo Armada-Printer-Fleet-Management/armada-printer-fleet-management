@@ -1,9 +1,13 @@
-from core_domain.ids import UserId
+from dataclasses import replace
+
+from core_domain.ids import PrintJobId, UserId
+from core_domain.print_job import PrintJobStatus
 from fastapi.testclient import TestClient
 
 from api.common.authentication import Role
 from api.common.consts import API_PREFIX
-from api.infrastructure.dev_data import STUB_STAFF_ID, STUB_SUBMITTED_JOB_ID
+from api.infrastructure.dev_data import STUB_STAFF_ID, STUB_SUBMITTED_JOB_ID, stub_print_jobs
+from api.infrastructure.print_job_memory import InMemoryPrintJobRepository
 from api.routers.print_job_file import upload_path
 from api.services.request_user import RequestUser, user_resolver
 from tests.fake_app import FakeApp, fake_services
@@ -11,7 +15,7 @@ from tests.fakes import MemoryFileStore
 from tests.print_jobs import CONTENT, file_url, new_draft, upload_slot
 
 UNKNOWN = f"{API_PREFIX}/print-jobs/00000000-0000-4000-8000-0000000000ff/file"
-PAST_DRAFT = "A SUBMITTED print job's file cannot be changed"
+PAST_DRAFT = "This print job is no longer a draft, so its file cannot be changed"
 
 
 def test_bytes_that_do_not_match_are_refused_and_not_stored(
@@ -54,7 +58,22 @@ def test_upload_to_a_job_past_draft_is_refused_and_not_stored(
     response = file_client.put(upload_path(STUB_SUBMITTED_JOB_ID), content=CONTENT)
 
     assert response.status_code == 409
-    assert PAST_DRAFT in response.text
+    assert response.json() == {"detail": PAST_DRAFT}
+    assert store.objects == {}
+
+
+def test_upload_to_a_job_under_review_is_refused_without_naming_its_status(
+    fake_app: FakeApp, store: MemoryFileStore
+) -> None:
+    submitted = next(job for job in stub_print_jobs() if job.id == STUB_SUBMITTED_JOB_ID)
+    under_review = replace(submitted, id=PrintJobId.new(), status=PrintJobStatus.UNDER_REVIEW)
+    print_jobs = InMemoryPrintJobRepository([*stub_print_jobs(), under_review])
+    client = fake_app(fake_services(print_jobs=print_jobs, store=store))
+
+    response = client.put(upload_path(under_review.id), content=CONTENT)
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": PAST_DRAFT}
     assert store.objects == {}
 
 

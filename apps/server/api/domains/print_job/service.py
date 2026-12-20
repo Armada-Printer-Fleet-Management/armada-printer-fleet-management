@@ -1,9 +1,14 @@
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Collection
 from datetime import datetime
 
 from core_domain.ddd import EntityNotFound, Page, Service, change_async
 from core_domain.ids import FileId, PrinterId, PrinterQueueId, PrintJobId, UserId
-from core_domain.print_job import PrintJob
+from core_domain.print_job import (
+    PrintJob,
+    PrintJobStatus,
+    StudentPrintJobStatus,
+    stored_statuses,
+)
 
 from api.common.paging import PageSizes
 from api.domains.print_job.repository import PrintJobRepository
@@ -38,13 +43,25 @@ class PrintJobService(Service[PrintJobRepository]):
         return await self._repository.page(PAGE_SIZES.size(page_size), page_token)
 
     async def page_visible_to(
-        self, user_id: UserId, sees_every_job: bool, page_size: int, page_token: str
+        self,
+        user_id: UserId,
+        sees_every_job: bool,
+        page_size: int,
+        page_token: str,
+        shown: Collection[PrintJobStatus | StudentPrintJobStatus] | None = None,
     ) -> Page[PrintJob]:
-        """Every job for someone who sees every job, otherwise only the user's own."""
+        """Every job for someone who sees every job, otherwise only the user's own. Given shown,
+        only jobs whose status, as the user sees it, is one of those: a status the user is never
+        shown matches nothing, so a student cannot find jobs by a staff-only status."""
         size = PAGE_SIZES.size(page_size)
+        statuses = None
+        if shown is not None:
+            statuses = stored_statuses(
+                [status for status in shown if isinstance(status, PrintJobStatus) == sees_every_job]
+            )
         if sees_every_job:
-            return await self._repository.page(size, page_token)
-        return await self._repository.page_for_user(user_id, size, page_token)
+            return await self._repository.page(size, page_token, statuses)
+        return await self._repository.page_for_user(user_id, size, page_token, statuses)
 
     async def create(self, user_id: UserId, user_notes: str) -> PrintJob:
         print_job = PrintJob.create(user_id, user_notes, self._clock())
