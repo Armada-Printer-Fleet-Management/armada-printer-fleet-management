@@ -163,7 +163,7 @@ stays in components; desktop React reaches everything through the Python backend
 **Entities and their rules are shared; services and repositories belong to each app.**
 
 ```
-packages/core-domain/core_domain/
+packages/core-domain/src/core_domain/
   ddd/          generic bases: TypedId, Entity, Repository ports, Service, change(), errors
   ids/          the ID kernel, one file per entity, mirroring proto id/v1
   <domain>/     entities.py: the entity and its rules, defined once
@@ -261,7 +261,7 @@ Commits that do not match this are **rejected by `.githooks/commit-msg`**.
 - one bullet per meaningful change
 
 AI Use Statement
-  Tool:     Claude Code (Opus 5)
+  Tool:     Claude Code (<model>)
   Mode:     Local
   Output:   what the agent produced
   Data:     none
@@ -300,8 +300,9 @@ These are the rules. You can be asked to carry out this plumbing directly.
 merge strategy on the remote; merge stays available for special cases, chiefly a large feature
 branch whose history has become unmanageable. Never merge `main` into a branch — rebase onto it.
 
-**Squash to one commit per ticket.** One PR, one ticket, one commit. The exception is when parts of
-the change will need cherry-picking separately; keep those as their own commits.
+**Squash to one commit per PR.** A ticket is usually one PR. One that needs several becomes a PR
+stack, with every PR carrying that ticket. The exception to one commit is when parts of the change
+will need cherry-picking separately; keep those as their own commits.
 
 **Finished work goes out through `/pr-precheck`.** It runs `/pr-ddd`, every pre-push check and
 `/pr-split`, then builds one squashed commit per PR, pushes, and opens the PRs. Suggest a PR stack
@@ -455,16 +456,15 @@ that a component's loading skeletons still match it, due on every UI change.
 
 | Task                          | Command                                                               |
 | ----------------------------- | ---------------------------------------------------------------------- |
-| Python deps                   | `uv sync`                                                             |
+| Python deps (per project; there is no root one) | `uv sync --project <project>` |
 | JS deps                       | `pnpm install`                                                        |
-| Regenerate API types          | `buf generate`                                                        |
-| Python types                  | `pyright`                                                             |
+| Python types                  | `uv run --directory <project> pyright` |
 | TS types                      | `pnpm typecheck`                                                      |
 | TS lint                       | `pnpm lint`                                                           |
 | TS formatting check           | `pnpm format:check`                                                   |
-| Python tests                  | `pytest`                                                              |
+| Python tests                  | `uv run --directory <project> pytest` |
 | JS tests                      | `pnpm -r test`                                                        |
-| Layer contracts               | `lint-imports`                                                        |
+| Layer contracts               | `uv run --directory <project> lint-imports` |
 | Sync agent config             | `python scripts/sync_agent_config.py`                                 |
 | Export AI audit log           | `python scripts/export_ai_audit.py`                                   |
 | Push finished work as PRs     | `/pr-precheck` (runs `/pr-ddd`, the pre-push checks and `/pr-split`)  |
@@ -519,7 +519,7 @@ that a component's loading skeletons still match it, due on every UI change.
 | Lint deployment scripts        | `shellcheck infra/deploy/armada infra/deploy/*.sh infra/mail/rootfs/usr/local/bin/* infra/mail/test/*.sh` |
 | Assemble a release's files     | `bash infra/deploy/release.sh <preview\|release> <version> <owner/repo> <image owner> <dir>` |
 
-New frontend dependencies added for this branch:
+Shared frontend styling dependencies:
 
 - `tailwindcss` and `@tailwindcss/vite` are required in the web and desktop frontends so Vite can
   process Tailwind's utility classes and the styling pipeline stays consistent across both apps.

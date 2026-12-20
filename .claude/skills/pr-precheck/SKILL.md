@@ -119,7 +119,8 @@ Keep it lean:
 
 The output has you write a graph document, validate it, and render SVGs, which
 `gh pr create --attach` adds to the description. `--attach` needs GitHub CLI 2.99 or newer
-(`gh --version`). Fix names in `.github/pr-lens.yml`, never in the SVGs. Write the graph document
+(`gh --version`). Fix names in `.github/pr-lens.yml`, creating it if it does not exist, never in
+the SVGs. Write the graph document
 yourself and use only `skill`, `validate` and `render`: never `analyze`, which needs a paid model
 key, or `canvas`, which uploads to prlens.dev.
 

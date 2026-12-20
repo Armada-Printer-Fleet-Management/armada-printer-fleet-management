@@ -118,9 +118,11 @@ reported by those services, not requested through these RPCs.
 **Idempotent commands.** A command that causes a physical action carries an `id.v1.CommandId`
 chosen by the caller. A retry with the same ID returns the first result.
 
-## Not in the contract yet
+## Kept out of the contract
 
-- **Authentication and caller identity.** Do not add actor fields or auth headers.
+- **Access tokens and the caller's identity.** The token travels in the `Authorization` header and
+  the server reads the caller from it, so do not add actor fields or auth headers to messages. The
+  `user_id` fields marked TEMP in `agreement_service.proto` are due for removal; do not copy them.
 - **Storage keys and file paths.** Files are referenced by `id.v1.FileId` only.
 
 ## Checks

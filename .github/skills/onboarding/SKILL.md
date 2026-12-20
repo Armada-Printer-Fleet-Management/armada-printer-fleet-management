@@ -130,8 +130,9 @@ sample prints are small pointer files, and the checks that read them stop with t
 
 The current expected layout: `.githooks/pre-push` is a thin dispatcher; shared helpers live in
 `.githooks/pre-push.d/_lib.sh`, and each service's own checks live in
-`.githooks/pre-push.d/<service>/check.sh`. Check the clone actually matches this -- confirm
-`.githooks/pre-push.d/` may exists and is non-empty. Assume this skill and the main branches .githooks is up to date and the expected hooks.
+`.githooks/pre-push.d/<service>/check.sh`. Confirm `.githooks/pre-push.d/` exists and is non-empty.
+If it does not match, the clone is probably on an older branch: say so and ask, as described at the
+top of this skill.
 
 ## 4. Install dependencies
 
