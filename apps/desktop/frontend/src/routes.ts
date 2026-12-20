@@ -38,7 +38,6 @@ export const routePaths = {
     nav: 'footer',
     icon: SettingsIcon,
   },
-  account: { path: '/account', label: 'Account details', nav: 'none' },
   about: { path: '/about', label: 'About', nav: 'none' },
   login: { path: '/login', label: 'Log in', nav: 'none' },
   temp: { path: '/temp', label: 'Dev tools', nav: 'none' },

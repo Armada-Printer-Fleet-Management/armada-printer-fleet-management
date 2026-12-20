@@ -49,6 +49,7 @@ def build_ipc() -> Ipc:
     server = ApplicationServerConnection(
         settings.server_url, settings_path, access_token=sessions.access_token
     )
+    session_service = SessionService(sessions)
     legal_documents = read(organization_info_pb2.OrganizationInfo()).legal_documents
     return Ipc(
         print_jobs=PrintJobService(ApplicationServerPrintJobs(server)),
@@ -68,10 +69,10 @@ def build_ipc() -> Ipc:
         slicer_configuration=SlicerConfigurationService(
             ApplicationServerSlicerConfiguration(server)
         ),
-        sessions=SessionService(sessions),
+        sessions=session_service,
         theme_file=ThemeFile(Environment.theme_path()),
         logs=LogsIpc(build_log_archive(), choose_save_path, executable_name()),
-        users=UserService(ApplicationServerUsers(server)),
+        users=UserService(ApplicationServerUsers(server), session_service),
     )
 
 

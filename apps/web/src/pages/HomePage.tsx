@@ -1,4 +1,5 @@
 import { Card, CardHeader, CardTitle, cn } from '@armada/ui-kit';
+import { WelcomeCard } from '../components/WelcomeCard';
 import { routePaths } from '../routes';
 
 // STUB: the frames from the design with their titles only. Each card's content belongs to the
@@ -29,9 +30,9 @@ export function HomePage() {
       <div className="grid gap-6 p-8 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <h1 className="sr-only">{routePaths.home.label}</h1>
         <div className="grid content-start gap-6">
-          <PlaceholderCard title="Welcome back" className="min-h-48" />
-          <PlaceholderCard title="Start a new print" className="min-h-64" />
+          <WelcomeCard />
           <PlaceholderCard title="Recent updates" className="min-h-48" />
+          <PlaceholderCard title="Start a new print" className="min-h-64" />
         </div>
         <PlaceholderCard title="Your print jobs" className="min-h-96" />
       </div>

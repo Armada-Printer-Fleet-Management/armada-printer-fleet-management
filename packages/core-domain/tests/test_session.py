@@ -11,11 +11,14 @@ def from_provider(
     *,
     issuer: str = ISSUER,
     provider_session: str = "provider-session-1",
+    identity_provider_ref: str = "identity-provider-ref",
     email: str = "operator@example.com",
     first_name: str = "First",
     last_name: str = "Last",
 ) -> Session:
-    return Session.from_provider(issuer, provider_session, email, first_name, last_name)
+    return Session.from_provider(
+        issuer, provider_session, identity_provider_ref, email, first_name, last_name
+    )
 
 
 # The ID, from the provider's session
@@ -38,6 +41,19 @@ def test_the_same_provider_session_at_another_issuer_gets_a_different_id() -> No
 def test_a_blank_provider_session_is_refused(provider_session: str) -> None:
     with pytest.raises(RuleViolation):
         from_provider(provider_session=provider_session)
+
+
+# Identity provider reference
+
+
+def test_the_identity_provider_ref_is_kept() -> None:
+    assert from_provider(identity_provider_ref="subject-1").identity_provider_ref == "subject-1"
+
+
+@pytest.mark.parametrize("identity_provider_ref", ["", "   "], ids=["empty", "whitespace"])
+def test_a_blank_identity_provider_ref_is_refused(identity_provider_ref: str) -> None:
+    with pytest.raises(RuleViolation):
+        from_provider(identity_provider_ref=identity_provider_ref)
 
 
 # Email

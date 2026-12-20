@@ -3,7 +3,6 @@ import { HashRouter, Route, Routes } from 'react-router';
 import { DesktopAppLayout } from './components/DesktopAppLayout';
 import { devToolsEnabled } from './lib/dev-tools';
 import { AboutPage } from './pages/AboutPage';
-import { AccountPage } from './pages/AccountPage';
 import { ActivityPage } from './pages/ActivityPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { FleetPage } from './pages/FleetPage';
@@ -28,7 +27,6 @@ export function DesktopRoutes() {
         <Route path={routePaths.statistics.path} element={<StatisticsPage />} />
         <Route path={routePaths.activity.path} element={<ActivityPage />} />
         <Route path={routePaths.settings.path} element={<SettingsPage />} />
-        <Route path={routePaths.account.path} element={<AccountPage />} />
         <Route path={routePaths.about.path} element={<AboutPage />} />
         {devToolsEnabled() && (
           <Route path={routePaths.temp.path} element={<TempPage />} />

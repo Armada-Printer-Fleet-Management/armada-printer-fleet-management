@@ -7,6 +7,17 @@ export {
   CardTitle,
 } from './components/card';
 export { AboutBox, type AboutLegalDocument } from './components/about-box';
+export {
+  AccountMenu,
+  type AccountMenuProps,
+  type AccountState,
+} from './components/account-menu';
+export {
+  AccountSummary,
+  AccountSummarySkeleton,
+  type AccountSummaryProps,
+} from './components/account-summary';
+export { Avatar, type AvatarProps } from './components/avatar';
 export { Badge, type BadgeProps, BadgeTone } from './components/badge';
 export {
   Collapsible,
@@ -32,6 +43,15 @@ export {
   type LegalAgreementGateProps,
   type LegalDocumentView,
 } from './components/legal-agreement-gate';
+export {
+  NavRail,
+  NavRailLabel,
+  navRailItemClass,
+  useNavRail,
+  type NavRailItem,
+  type NavRailLink,
+  type NavRailProps,
+} from './components/nav-rail';
 export {
   OrganizationLogo,
   type OrganizationLogoProps,
@@ -118,6 +138,13 @@ export {
   requestFailureMessage,
   type RequestFailure,
 } from './lib/request-failure';
+export {
+  accountDetails,
+  roleBadge,
+  statusBadge,
+  type AccountDetails,
+  type UserLabel,
+} from './lib/user-labels';
 export {
   createFeatureGate,
   type FeatureGateProps,

@@ -15,6 +15,10 @@ export const desktopSignInWording = {
   restartLabel: 'Closed the tab? Open the sign-in page again',
 };
 
+// Fired after every successful sign-in, wherever it started, so an open page can load what it
+// could not while signed out.
+export const SIGNED_IN_EVENT = 'armada:signed-in';
+
 // Runs the browser sign-in. Calling start() again restarts it, and the earlier attempt's result
 // is ignored, so only the latest one may change the screen.
 export function useSignIn(onSignedIn: () => void) {
@@ -28,6 +32,7 @@ export function useSignIn(onSignedIn: () => void) {
       .then(() => {
         if (current !== attempt.current) return;
         setState({ status: 'idle' });
+        window.dispatchEvent(new Event(SIGNED_IN_EVENT));
         onSignedIn();
       })
       .catch((error: unknown) => {

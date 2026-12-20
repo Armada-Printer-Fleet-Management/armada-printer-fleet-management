@@ -18,10 +18,11 @@
 
         <h2>Layout</h2>
         <p>
-          One layout route, <code>AppLayout</code>, wraps every page: a sidebar
-          on the left and a <code>&lt;main&gt;</code> that scrolls on its own, so
-          the window never scrolls. It follows the desktop app's layout, minus
-          the collapsible rail.
+          One layout route, <code>AppLayout</code>, wraps every page: a nav
+          rail on the left and a <code>&lt;main&gt;</code> that scrolls on its
+          own, so the window never scrolls. The rail and the account card its
+          profile button opens are shared with the desktop app, so people find
+          their account in the same place in both.
         </p>
 
         <div class="table-wrap">
@@ -36,8 +37,8 @@
               <tr>
                 <td><code>src/routes.ts</code></td>
                 <td>
-                  Every route's path, label and icon. The sidebar is built from
-                  it.
+                  Every route's path, label and icon. The nav rail is built
+                  from it.
                 </td>
               </tr>
               <tr>
@@ -46,11 +47,14 @@
               </tr>
               <tr>
                 <td><code>src/components/AppLayout.tsx</code></td>
-                <td>Sidebar plus scrolling content area.</td>
+                <td>Nav rail plus scrolling content area.</td>
               </tr>
               <tr>
-                <td><code>src/components/Sidebar.tsx</code></td>
-                <td>Wordmark, New print button, navigation, Sign in or Sign out.</td>
+                <td><code>src/components/WebNavRail.tsx</code></td>
+                <td>
+                  Gives the shared nav rail this app's links, New print button
+                  and account.
+                </td>
               </tr>
               <tr>
                 <td><code>src/pages/</code></td>
@@ -63,6 +67,13 @@
                   API client that sends its token.
                 </td>
               </tr>
+              <tr>
+                <td><code>src/lib/current-user.tsx</code></td>
+                <td>
+                  Loads the signed-in person's account once, for every part of
+                  the page that shows it.
+                </td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -72,7 +83,7 @@
           <li>
             Add an entry to <code>routePaths</code> in
             <code>src/routes.ts</code>. Use <code>nav: 'main'</code> to show it
-            in the sidebar.
+            in the nav rail.
           </li>
           <li>Create the page in <code>src/pages/</code>.</li>
           <li>Add a <code>&lt;Route&gt;</code> for it in <code>WebRouter.tsx</code>.</li>
@@ -80,7 +91,7 @@
 
         <h2 id="sign-in">Signing in</h2>
         <p>
-          Pages open without signing in. The sidebar's <strong>Sign in</strong>
+          Pages open without signing in. <strong>Log in</strong> in the account card
           sends the student to Keycloak's login page and back, using the
           standard OpenID Connect code flow with PKCE. Keycloak is served under
           <code>/auth</code> on the app's own address, so the browser never
@@ -183,7 +194,7 @@
 
         <h2>Dev tools link</h2>
         <p>
-          In <code>pnpm dev</code> the sidebar shows a highlighted
+          In <code>pnpm dev</code> the nav rail shows a highlighted
           <strong>Dev tools</strong> link to <code>/temp</code>, the integration
           check against the server. The route is behind
           <code>import.meta.env.DEV</code> and loaded lazily, so

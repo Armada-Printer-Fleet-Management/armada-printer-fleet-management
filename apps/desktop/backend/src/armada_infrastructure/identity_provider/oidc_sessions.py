@@ -186,9 +186,11 @@ class OidcSessions(SessionRepository):
             raise Unavailable(_PROVIDER) from error
 
         try:
+            id_token_claims = _id_token_claims(token)
             return Session.from_provider(
                 self._issuer,
-                _claim(_id_token_claims(token), "sid"),
+                _claim(id_token_claims, "sid"),
+                _claim(id_token_claims, "sub"),
                 _claim(claims, "email"),
                 _claim(claims, "given_name"),
                 _claim(claims, "family_name"),
