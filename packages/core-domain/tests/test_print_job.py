@@ -6,17 +6,32 @@ import pytest
 
 from core_domain.ddd import RuleViolation
 from core_domain.ids import FileId, PrinterId, PrinterQueueId, PrintJobId, UserId
-from core_domain.print_job import PrintJob, PrintJobStatus
+from core_domain.print_job import (
+    PrintJob,
+    PrintJobStatus,
+    StudentPrintJobStatus,
+    stored_statuses,
+)
 
 PROTO = Path(__file__).resolve().parents[2] / "proto" / "print_job" / "v1" / "print_job.proto"
 CREATED = datetime(2026, 10, 1, tzinfo=UTC)
 LATER = datetime(2026, 10, 2, tzinfo=UTC)
 
 
-def test_status_mirrors_the_proto_enum() -> None:
+def proto_status_names() -> list[str]:
     """Read as text, because core-domain may not depend on protobuf."""
-    proto_values = re.findall(r"^\s*PRINT_JOB_STATUS_(\w+)\s*=", PROTO.read_text(), re.MULTILINE)
-    assert [v for v in proto_values if v != "UNSPECIFIED"] == [s.name for s in PrintJobStatus]
+    names = re.findall(r"^\s*PRINT_JOB_STATUS_(\w+)\s*=", PROTO.read_text(), re.MULTILINE)
+    return [name for name in names if name != "UNSPECIFIED"]
+
+
+def test_status_mirrors_the_proto_enum_without_the_student_only_values() -> None:
+    student_only = {"IN_PROGRESS", "NOT_PRINTED"}
+    stored = [name for name in proto_status_names() if name not in student_only]
+    assert stored == [s.name for s in PrintJobStatus]
+
+
+def test_every_student_status_is_in_the_proto_enum() -> None:
+    assert {s.name for s in StudentPrintJobStatus} <= set(proto_status_names())
 
 
 def job(status: PrintJobStatus) -> PrintJob:
@@ -85,7 +100,7 @@ def test_draft_file_returns_the_drafts_file() -> None:
 
 @pytest.mark.parametrize("status", [s for s in PrintJobStatus if s is not PrintJobStatus.DRAFT])
 def test_draft_file_refuses_a_job_past_draft(status: PrintJobStatus) -> None:
-    with pytest.raises(RuleViolation, match=f"A {status.name} print job"):
+    with pytest.raises(RuleViolation, match="no longer a draft"):
         with_file(status).draft_file()
 
 
@@ -109,7 +124,7 @@ def test_require_can_attach_file_allows_a_draft() -> None:
 
 @pytest.mark.parametrize("status", [s for s in PrintJobStatus if s is not PrintJobStatus.DRAFT])
 def test_require_can_attach_file_refuses_a_job_past_draft(status: PrintJobStatus) -> None:
-    with pytest.raises(RuleViolation, match=f"A {status.name} print job"):
+    with pytest.raises(RuleViolation, match="no longer a draft"):
         job(status).require_can_attach_file()
 
 
@@ -332,17 +347,17 @@ def test_someone_who_sees_every_job_sees_another_users_job() -> None:
 
 # Written out in full so that a new status fails here until someone decides what students see.
 SHOWN_TO_STUDENTS = {
-    PrintJobStatus.DRAFT: PrintJobStatus.DRAFT,
-    PrintJobStatus.SUBMITTED: PrintJobStatus.SUBMITTED,
-    PrintJobStatus.UNDER_REVIEW: PrintJobStatus.SUBMITTED,
-    PrintJobStatus.APPROVED: PrintJobStatus.APPROVED,
-    PrintJobStatus.REJECTED: PrintJobStatus.REJECTED,
-    PrintJobStatus.ASSIGNED: PrintJobStatus.ASSIGNED,
-    PrintJobStatus.PRINTING: PrintJobStatus.PRINTING,
-    PrintJobStatus.FINISHED: PrintJobStatus.PRINTING,
-    PrintJobStatus.COMPLETED: PrintJobStatus.COMPLETED,
-    PrintJobStatus.FAILED: PrintJobStatus.FAILED,
-    PrintJobStatus.CANCELLED: PrintJobStatus.CANCELLED,
+    PrintJobStatus.DRAFT: StudentPrintJobStatus.DRAFT,
+    PrintJobStatus.SUBMITTED: StudentPrintJobStatus.SUBMITTED,
+    PrintJobStatus.UNDER_REVIEW: StudentPrintJobStatus.IN_PROGRESS,
+    PrintJobStatus.APPROVED: StudentPrintJobStatus.IN_PROGRESS,
+    PrintJobStatus.REJECTED: StudentPrintJobStatus.REJECTED,
+    PrintJobStatus.ASSIGNED: StudentPrintJobStatus.IN_PROGRESS,
+    PrintJobStatus.PRINTING: StudentPrintJobStatus.IN_PROGRESS,
+    PrintJobStatus.FINISHED: StudentPrintJobStatus.IN_PROGRESS,
+    PrintJobStatus.COMPLETED: StudentPrintJobStatus.COMPLETED,
+    PrintJobStatus.FAILED: StudentPrintJobStatus.NOT_PRINTED,
+    PrintJobStatus.CANCELLED: StudentPrintJobStatus.NOT_PRINTED,
 }
 
 
@@ -355,3 +370,23 @@ def test_a_student_sees_the_status_meant_for_them(status: PrintJobStatus) -> Non
 @pytest.mark.parametrize("status", list(PrintJobStatus))
 def test_staff_see_every_status_as_it_is(status: PrintJobStatus) -> None:
     assert job(status).visible_status(sees_every_status=True) is status
+
+
+def test_a_student_status_covers_every_stored_status_shown_as_it() -> None:
+    assert stored_statuses([StudentPrintJobStatus.SUBMITTED]) == {
+        PrintJobStatus.SUBMITTED,
+    }
+    assert stored_statuses([StudentPrintJobStatus.IN_PROGRESS]) == {
+        PrintJobStatus.UNDER_REVIEW,
+        PrintJobStatus.APPROVED,
+        PrintJobStatus.ASSIGNED,
+        PrintJobStatus.PRINTING,
+        PrintJobStatus.FINISHED,
+    }
+    assert stored_statuses([StudentPrintJobStatus.COMPLETED]) == {
+        PrintJobStatus.COMPLETED,
+    }
+    assert stored_statuses([StudentPrintJobStatus.NOT_PRINTED]) == {
+        PrintJobStatus.FAILED,
+        PrintJobStatus.CANCELLED,
+    }

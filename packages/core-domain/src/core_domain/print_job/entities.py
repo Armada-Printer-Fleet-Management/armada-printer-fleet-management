@@ -1,3 +1,4 @@
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum, auto
@@ -23,11 +24,44 @@ class PrintJobStatus(Enum):
     CANCELLED = auto()
 
 
-# Statuses only staff see, and what everyone else is shown in their place.
-_STAFF_ONLY_STATUSES = {
-    PrintJobStatus.UNDER_REVIEW: PrintJobStatus.SUBMITTED,
-    PrintJobStatus.FINISHED: PrintJobStatus.PRINTING,
+class StudentPrintJobStatus(Enum):
+    """What a student is told about a job. Its own enum so that a student-only value can never be
+    stored. Each name is a print_job.v1.PrintJobStatus value."""
+
+    DRAFT = auto()
+    SUBMITTED = auto()
+    IN_PROGRESS = auto()
+    COMPLETED = auto()
+    REJECTED = auto()
+    NOT_PRINTED = auto()
+
+
+# Complete, so that a new stored status fails loudly until someone decides what students see.
+_SHOWN_TO_STUDENTS = {
+    PrintJobStatus.DRAFT: StudentPrintJobStatus.DRAFT,
+    PrintJobStatus.SUBMITTED: StudentPrintJobStatus.SUBMITTED,
+    PrintJobStatus.UNDER_REVIEW: StudentPrintJobStatus.IN_PROGRESS,
+    PrintJobStatus.APPROVED: StudentPrintJobStatus.IN_PROGRESS,
+    PrintJobStatus.REJECTED: StudentPrintJobStatus.REJECTED,
+    PrintJobStatus.ASSIGNED: StudentPrintJobStatus.IN_PROGRESS,
+    PrintJobStatus.PRINTING: StudentPrintJobStatus.IN_PROGRESS,
+    PrintJobStatus.FINISHED: StudentPrintJobStatus.IN_PROGRESS,
+    PrintJobStatus.COMPLETED: StudentPrintJobStatus.COMPLETED,
+    PrintJobStatus.FAILED: StudentPrintJobStatus.NOT_PRINTED,
+    PrintJobStatus.CANCELLED: StudentPrintJobStatus.NOT_PRINTED,
 }
+
+
+def stored_statuses(
+    shown: Collection[PrintJobStatus | StudentPrintJobStatus],
+) -> frozenset[PrintJobStatus]:
+    """The stored statuses behind statuses as someone sees them: a stored status covers itself,
+    a student status every stored status shown as it."""
+    return frozenset(
+        stored
+        for stored, student in _SHOWN_TO_STUDENTS.items()
+        if stored in shown or student in shown
+    )
 
 
 @dataclass(eq=False)
@@ -54,21 +88,21 @@ class PrintJob(Entity[PrintJobId]):
         """Whether the user may see this job: their own, or any job when they see every job."""
         return sees_every_job or self.user_id == user_id
 
-    def visible_status(self, sees_every_status: bool) -> PrintJobStatus:
-        """The status to show: the real one to someone who sees every status, otherwise with
-        staff-only statuses replaced."""
+    def visible_status(self, sees_every_status: bool) -> PrintJobStatus | StudentPrintJobStatus:
+        """The status to show: the real one to someone who sees every status, otherwise what a
+        student is told."""
         if sees_every_status:
             return self.status
-        return _STAFF_ONLY_STATUSES.get(self.status, self.status)
+        return _SHOWN_TO_STUDENTS[self.status]
 
     def can_attach_file(self) -> bool:
         return self.status is PrintJobStatus.DRAFT
 
     def require_can_attach_file(self) -> None:
         if not self.can_attach_file():
+            # Fixed text, since students reach this and must not learn the stored status.
             raise RuleViolation(
-                f"A {self.status.name} print job's file cannot be changed: "
-                "a file can only be changed while the job is a DRAFT"
+                "This print job is no longer a draft, so its file cannot be changed"
             )
 
     def attach_file(self, file_id: FileId, now: datetime) -> None:
@@ -94,7 +128,7 @@ class PrintJob(Entity[PrintJobId]):
 
     def submit(self, file_uploaded: bool, printer_queue_id: PrinterQueueId, now: datetime) -> None:
         if self.status is not PrintJobStatus.DRAFT:
-            raise RuleViolation(f"A {self.status.name} print job cannot be submitted")
+            raise RuleViolation("This print job is no longer a draft, so it cannot be submitted")
         if not self.can_submit(file_uploaded):
             raise RuleViolation("A print job cannot be submitted until its file is uploaded")
         self.status = PrintJobStatus.SUBMITTED

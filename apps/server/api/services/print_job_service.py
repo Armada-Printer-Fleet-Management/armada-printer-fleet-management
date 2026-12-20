@@ -4,7 +4,7 @@ from connectrpc.errors import ConnectError
 from connectrpc.request import RequestContext
 from core_domain.content_asset import File
 from core_domain.ids import FileId, PrinterId, PrinterQueueId, PrintJobId
-from core_domain.print_job import PrintJob
+from core_domain.print_job import PrintJob, PrintJobStatus, StudentPrintJobStatus
 from proto_utils.gen.common.v1.page_pb2 import PageResponse
 from proto_utils.gen.content_asset.v1.file_upload_pb2 import FileUploadSlot
 from proto_utils.gen.id.v1.file_id_pb2 import FileId as FileIdMessage
@@ -34,7 +34,7 @@ from api.domains.queue.service import PrinterQueueService
 from api.routers.print_job_file import upload_path
 from api.services.domain_errors import domain_errors_as_connect, request_id
 from api.services.request_url import absolute_url
-from api.services.request_user import RequestUser, ResolveUser
+from api.services.request_user import ResolveUser
 
 logger = structlog.stdlib.get_logger(__name__)
 
@@ -61,11 +61,30 @@ class PrintJobServiceImplementation:
         self._printer_queues = printer_queues
         self._caller = caller
 
-    def _view_for(self, user: RequestUser, print_job: PrintJob) -> print_job_pb2.PrintJob:
+    def _view_for(self, print_job: PrintJob, sees_every_status: bool) -> print_job_pb2.PrintJob:
         message = self._mapper.to_proto(print_job)
-        visible = print_job.visible_status(user.sees_every_job())
+        visible = print_job.visible_status(sees_every_status)
         message.status = self._mapper.status_to_proto(visible)
+        if not sees_every_status:
+            # A job's printer and queue would show a student what staff are doing with it.
+            message.ClearField("printer_id")
+            message.ClearField("printer_queue_id")
         return message
+
+    def _shown(
+        self, request: ListPrintJobsRequest, sees_every_status: bool
+    ) -> list[PrintJobStatus | StudentPrintJobStatus] | None:
+        """The statuses the request filters by, as the caller sees them; None for no filter."""
+        if not request.statuses:
+            return None
+        try:
+            requested = [
+                self._mapper.status_from_proto(value, sees_every_status)
+                for value in request.statuses
+            ]
+        except ValueError as error:
+            raise ConnectError(Code.INVALID_ARGUMENT, str(error)) from None
+        return [status for status in requested if status is not None]
 
     async def _file_of(self, print_job: PrintJob) -> File | None:
         if print_job.file_id is None:
@@ -95,7 +114,7 @@ class PrintJobServiceImplementation:
             )
             file = await self._file_of(print_job)
         return GetPrintJobResponse(
-            print_job=self._view_for(user, print_job),
+            print_job=self._view_for(print_job, user.sees_every_job()),
             file=None if file is None else self._file_mapper.to_proto(file),
         )
 
@@ -148,7 +167,7 @@ class PrintJobServiceImplementation:
         with domain_errors_as_connect():
             user = await self._caller()
             print_job = await self._print_jobs.create(user.user_id, request.user_notes)
-        return CreatePrintJobResponse(print_job=self._view_for(user, print_job))
+        return CreatePrintJobResponse(print_job=self._view_for(print_job, user.sees_every_job()))
 
     async def create_print_job_upload(
         self,
@@ -208,7 +227,9 @@ class PrintJobServiceImplementation:
                 print_job_id, user.user_id, user.sees_every_job()
             )
             await self._files.delete(file_id)
-        return DeletePrintJobFileResponse(print_job=self._view_for(user, print_job))
+        return DeletePrintJobFileResponse(
+            print_job=self._view_for(print_job, user.sees_every_job())
+        )
 
     async def submit_print_job(
         self,
@@ -229,7 +250,7 @@ class PrintJobServiceImplementation:
             )
             file = await self._file_of(print_job)
         return SubmitPrintJobResponse(
-            print_job=self._view_for(user, print_job),
+            print_job=self._view_for(print_job, user.sees_every_job()),
             file=None if file is None else self._file_mapper.to_proto(file),
         )
 
@@ -242,14 +263,16 @@ class PrintJobServiceImplementation:
         page_size, page_token = request.page.page_size, request.page.page_token
         with domain_errors_as_connect():
             user = await self._caller()
+            sees_every_job = user.sees_every_job() and not request.own_only
+            shown = self._shown(request, sees_every_job)
             page = await self._print_jobs.page_visible_to(
-                user.user_id, user.sees_every_job(), page_size, page_token
+                user.user_id, sees_every_job, page_size, page_token, shown
             )
             files = await self._files.files(
                 print_job.file_id for print_job in page.items if print_job.file_id is not None
             )
         return ListPrintJobsResponse(
-            print_jobs=[self._view_for(user, print_job) for print_job in page.items],
+            print_jobs=[self._view_for(print_job, sees_every_job) for print_job in page.items],
             files=[self._file_mapper.to_proto(file) for file in files],
             page=PageResponse(next_page_token=page.next_page_token),
         )

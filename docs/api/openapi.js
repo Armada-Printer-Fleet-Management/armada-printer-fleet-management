@@ -921,7 +921,9 @@ window.OPENAPI_SPEC = {
           "PRINT_JOB_STATUS_FINISHED",
           "PRINT_JOB_STATUS_COMPLETED",
           "PRINT_JOB_STATUS_FAILED",
-          "PRINT_JOB_STATUS_CANCELLED"
+          "PRINT_JOB_STATUS_CANCELLED",
+          "PRINT_JOB_STATUS_IN_PROGRESS",
+          "PRINT_JOB_STATUS_NOT_PRINTED"
         ],
         "title": "PrintJobStatus",
         "type": "string"
@@ -1806,6 +1808,11 @@ window.OPENAPI_SPEC = {
         "additionalProperties": false,
         "description": "Lists print jobs.",
         "properties": {
+          "ownOnly": {
+            "description": "Return only the caller's own jobs, as a student sees them, whatever the caller's role.",
+            "title": "own_only",
+            "type": "boolean"
+          },
           "page": {
             "allOf": [
               {
@@ -1814,6 +1821,14 @@ window.OPENAPI_SPEC = {
             ],
             "description": "Which page to return.",
             "title": "page"
+          },
+          "statuses": {
+            "description": "Only jobs whose status, as the caller sees it, is one of these. Empty returns every status.",
+            "items": {
+              "$ref": "#/components/schemas/print_job.v1.PrintJobStatus"
+            },
+            "title": "statuses",
+            "type": "array"
           }
         },
         "title": "ListPrintJobsRequest",

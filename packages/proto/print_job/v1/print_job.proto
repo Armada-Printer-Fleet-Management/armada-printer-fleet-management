@@ -17,7 +17,7 @@ enum PrintJobStatus {
   PRINT_JOB_STATUS_DRAFT = 1;
   // Complete and handed to staff.
   PRINT_JOB_STATUS_SUBMITTED = 2;
-  // Staff-only. Staff are reviewing the job. Students are shown SUBMITTED instead.
+  // Staff-only. Staff are reviewing the job. Students are shown IN_PROGRESS instead.
   PRINT_JOB_STATUS_UNDER_REVIEW = 3;
   // Passed review and is waiting for a printer.
   PRINT_JOB_STATUS_APPROVED = 4;
@@ -28,14 +28,18 @@ enum PrintJobStatus {
   // The printer confirmed the print started.
   PRINT_JOB_STATUS_PRINTING = 7;
   // Staff-only. The printer reported the print ended, successful or not, and staff have yet to
-  // check it. Students are shown PRINTING instead.
+  // check it. Students are shown IN_PROGRESS instead.
   PRINT_JOB_STATUS_FINISHED = 8;
-  // Staff checked the finished print and accepted it.
+  // Staff checked the finished print and placed it in a bin for collection.
   PRINT_JOB_STATUS_COMPLETED = 9;
   // Staff marked the print failed. status_reason says why.
   PRINT_JOB_STATUS_FAILED = 10;
   // An authorized user cancelled it. status_reason says why.
   PRINT_JOB_STATUS_CANCELLED = 11;
+  // Student view only, never stored. The job is still being reviewed or printed.
+  PRINT_JOB_STATUS_IN_PROGRESS = 12;
+  // Student view only, never stored. The job failed or was cancelled. status_reason says why.
+  PRINT_JOB_STATUS_NOT_PRINTED = 13;
 }
 
 // A request to print one file. It is created first, as a DRAFT, and its file is attached to it.

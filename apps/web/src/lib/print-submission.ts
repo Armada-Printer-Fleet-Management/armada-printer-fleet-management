@@ -179,7 +179,9 @@ export class PrintSubmission {
       const { printJob } = await this.api.submitPrintJob({ printJobId: jobId });
       if (
         printJob?.id?.value !== jobId.value ||
-        printJob.status !== PrintJobStatus.SUBMITTED
+        // Students are shown SUBMITTED; staff may also receive the real submitted status.
+        (printJob.status !== PrintJobStatus.IN_PROGRESS &&
+          printJob.status !== PrintJobStatus.SUBMITTED)
       ) {
         throw new Error('The server did not confirm the submitted job.');
       }
@@ -217,7 +219,9 @@ export class PrintSubmission {
         printJob.status === PrintJobStatus.FINISHED ||
         printJob.status === PrintJobStatus.COMPLETED ||
         printJob.status === PrintJobStatus.FAILED ||
-        printJob.status === PrintJobStatus.CANCELLED
+        printJob.status === PrintJobStatus.CANCELLED ||
+        printJob.status === PrintJobStatus.IN_PROGRESS ||
+        printJob.status === PrintJobStatus.NOT_PRINTED
       ) {
         this.setState({ phase: 'success' });
       } else {
