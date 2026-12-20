@@ -4,7 +4,9 @@ handing each plugin to the infrastructure adapter that wraps it."""
 from collections.abc import Callable, Mapping
 
 from auth_oidc import OidcTokenVerifier
+from email_smtp import MaildirDeliveryReports, SmtpEmailSender
 from identity_keycloak import KeycloakIdentityDirectory
+from plugin_api.email import DeliveryReports, EmailSender
 from plugin_api.file_store import FileStore
 from plugin_api.identity_directory import IdentityDirectory
 from plugin_api.token_verifier import TokenVerifier
@@ -24,6 +26,11 @@ from api.infrastructure.content_asset.file_store_settings import (
     S3_FILE_STORE_BACKEND,
     FileStoreSettings,
     S3FileStoreSettings,
+)
+from api.infrastructure.notification.email_sender_settings import (
+    SMTP_EMAIL_BACKEND,
+    MailSettings,
+    SmtpMailSettings,
 )
 
 
@@ -61,6 +68,20 @@ def _keycloak_identity_directory() -> IdentityDirectory:
     )
 
 
+def _smtp_email_sender(mail: MailSettings) -> EmailSender:
+    # Fields are filled from MAIL_* environment variables, which pyright cannot see.
+    settings = SmtpMailSettings()  # pyright: ignore[reportCallIssue]
+    return SmtpEmailSender(
+        host=settings.host,
+        port=settings.port,
+        username=settings.username,
+        password=settings.password.get_secret_value(),
+        from_address=mail.from_address,
+        reports_address=settings.reports_address,
+        ca_file=settings.ca_file or None,
+    )
+
+
 FILE_STORE_BACKENDS: Mapping[str, Callable[[], FileStore]] = {
     S3_FILE_STORE_BACKEND: _s3_file_store,
 }
@@ -71,6 +92,10 @@ AUTH_BACKENDS: Mapping[str, Callable[[], TokenVerifier]] = {
 
 IDENTITY_BACKENDS: Mapping[str, Callable[[], IdentityDirectory]] = {
     KEYCLOAK_IDENTITY_BACKEND: _keycloak_identity_directory,
+}
+
+EMAIL_BACKENDS: Mapping[str, Callable[[MailSettings], EmailSender]] = {
+    SMTP_EMAIL_BACKEND: _smtp_email_sender,
 }
 
 
@@ -105,3 +130,19 @@ def build_identity_directory(settings: IdentitySettings) -> IdentityDirectory:
             f"IDENTITY_BACKEND is {settings.backend!r}; expected one of: {choices}"
         ) from None
     return build()
+
+
+def build_email_sender(settings: MailSettings) -> EmailSender:
+    try:
+        build = EMAIL_BACKENDS[settings.backend]
+    except KeyError:
+        choices = ", ".join(sorted(EMAIL_BACKENDS))
+        raise ValueError(
+            f"MAIL_BACKEND is {settings.backend!r}; expected one of: {choices}"
+        ) from None
+    return build(settings)
+
+
+def build_delivery_reports(settings: MailSettings) -> DeliveryReports:
+    """Delivery reports are standard DSN messages in a Maildir, whichever plugin sends."""
+    return MaildirDeliveryReports(settings.reports_dir)

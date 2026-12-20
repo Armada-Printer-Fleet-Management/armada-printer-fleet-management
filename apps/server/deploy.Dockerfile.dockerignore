@@ -12,6 +12,7 @@
 !plugins/s3-file-store/
 !plugins/auth-oidc/
 !plugins/identity-keycloak/
+!plugins/email-smtp/
 !buf.yaml
 !buf.gen.python.yaml
 !buf.gen.server.yaml

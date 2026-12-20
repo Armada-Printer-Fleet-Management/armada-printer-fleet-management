@@ -1,6 +1,6 @@
 """Fakes of the plugin ports for tests: an in-memory FileStore, keeping the port's promise that a
-failed write stores nothing, a TokenVerifier that answers as it is told, and an in-memory
-IdentityDirectory."""
+failed write stores nothing, a TokenVerifier that answers as it is told, an in-memory
+IdentityDirectory, an EmailSender that keeps what it is sent, and a DeliveryReports mailbox."""
 
 from collections.abc import AsyncIterable, AsyncIterator
 from dataclasses import replace
@@ -8,6 +8,13 @@ from types import TracebackType
 from typing import Self
 from uuid import uuid4
 
+from plugin_api.email import (
+    DeliveryReport,
+    DeliveryReportsError,
+    EmailSendError,
+    OutgoingEmail,
+    ReceivedReport,
+)
 from plugin_api.file_store import FileStoreError, StoredFileNotFoundError
 from plugin_api.identity_directory import (
     AccountDetails,
@@ -164,3 +171,57 @@ class MemoryIdentityDirectory:
 
     async def health_check(self) -> None:
         self._fail_if_unhealthy()
+
+
+class MemoryEmailSender:
+    """Keeps every email it accepts. While `refusing`, it refuses each one as the mail server
+    would."""
+
+    def __init__(self) -> None:
+        self.sent: list[OutgoingEmail] = []
+        self.refusing = False
+        self.healthy = True
+
+    async def __aenter__(self) -> Self:
+        return self
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        return None
+
+    async def health_check(self) -> None:
+        if not self.healthy:
+            raise EmailSendError("localhost:465 refused the connection")
+
+    async def send(self, email: OutgoingEmail) -> None:
+        if self.refusing:
+            raise EmailSendError("535 5.7.8 Authentication credentials invalid")
+        self.sent.append(email)
+
+
+class MemoryDeliveryReports:
+    """A reports mailbox holding what tests put in it, oldest first."""
+
+    def __init__(self) -> None:
+        self.messages: dict[str, ReceivedReport] = {}
+        self.healthy = True
+
+    def deliver(self, report: DeliveryReport) -> None:
+        key = str(uuid4())
+        self.messages[key] = ReceivedReport(key, report, None)
+
+    def deliver_rejected(self, reason: str) -> None:
+        key = str(uuid4())
+        self.messages[key] = ReceivedReport(key, None, reason)
+
+    async def pending(self) -> list[ReceivedReport]:
+        if not self.healthy:
+            raise DeliveryReportsError("permission denied: /var/mail/reports")
+        return list(self.messages.values())
+
+    async def remove(self, key: str) -> None:
+        self.messages.pop(key, None)
