@@ -1,6 +1,6 @@
 ---
 name: pr-precheck
-description: "Take finished work to open pull requests: run every pre-push check, the /pr-ddd architecture review, and /pr-split to choose a PR stack, then build one squashed commit per PR with /commit-message, push, and open each PR with a diagram. Use when the work is done and ready to push, never mid-work."
+description: "Take finished work to open pull requests: run every pre-push check, the /pr-ddd architecture review, the /pr-ui-quality design review, and /pr-split to choose a PR stack, then build one squashed commit per PR with /commit-message, push, and open each PR with a diagram. Use when the work is done and ready to push, never mid-work."
 ---
 <!-- GENERATED FILE - DO NOT EDIT
      Source:    .claude/skills/pr-precheck/SKILL.md
@@ -26,14 +26,16 @@ Every push and every `gh pr create` is approved by the developer as it happens. 
 
 Record `ORIG` (the commit) and `ORIG_TREE` (`git rev-parse HEAD^{tree}`).
 
-## 1. Architecture review
+## 1. Reviews
 
-Run `/pr-ddd`. It reviews the changed source code and records a verdict for `ORIG_TREE`.
+Run `/pr-ddd`, then `/pr-ui-quality`. Each records a verdict for `ORIG_TREE`: `/pr-ddd` reviews the
+changed source code, `/pr-ui-quality` the changed UI.
 
 - **pass** or **nothing to review**: continue.
-- **fail**: show the findings. The developer chooses: fix them (stop here; run `/pr-precheck`
-  again after), or give a reason the review is wrong. Keep that reason: it goes into the PR
-  description, and pushes use `ARMADA_DDD_OVERRIDE="<reason>"`.
+- **fail** (a violation, or a score below 80): show the findings. The developer chooses: fix them
+  (stop here; run `/pr-precheck` again after), or give a reason the review is wrong. Keep each
+  reason: it goes into the PR description, and pushes use `ARMADA_DDD_OVERRIDE="<reason>"` or
+  `ARMADA_UI_QUALITY_OVERRIDE="<reason>"` for the review that failed.
 
 ## 2. Every other check
 
@@ -42,9 +44,9 @@ python scripts/sync_agent_config.py --check
 bash .githooks/pre-push
 ```
 
-`.githooks/pre-push` runs exactly what a push will run, including the DDD gate: the fast checks
+`.githooks/pre-push` runs exactly what a push will run, including the DDD and UI quality gates: the fast checks
 for the projects the branch changes. CI runs the rest. Fix failures
-before going on; do not push past them. If the developer overrode the review in step 1, run it as
+before going on; do not push past them. If the developer overrode a review in step 1, run it with that review's variable set, such as
 `ARMADA_DDD_OVERRIDE="<reason>" bash .githooks/pre-push`.
 
 ## 3. Choose the stack
@@ -77,13 +79,15 @@ If the plan needs part of one file in one PR and the rest in another, stop and a
 to make that split by hand. Interactive git is not available to agents.
 
 **Verdicts for the stack.** Each branch has a new tree, so it has no verdict of its own yet. When
-`/pr-ddd` passed `ORIG_TREE`, give each branch that verdict instead of paying for another review:
+a review passed `ORIG_TREE`, give each branch that verdict instead of paying for another review:
 
 ```bash
-python scripts/ddd_verdict.py inherit <ORIG_TREE>
+python scripts/review_verdict.py --review ddd inherit <ORIG_TREE>
+python scripts/review_verdict.py --review ui-quality inherit <ORIG_TREE>
 ```
 
-When the review failed and the developer overrode it, every push in the stack uses the override.
+Run the line for each review that passed. When a review failed and the developer overrode it,
+every push in the stack uses that override.
 
 ## 5. Describe each PR
 
@@ -93,8 +97,9 @@ Write each PR body to a file, in this shape:
 ## What and why
 <two to four plain sentences>
 
-## Architecture review
+## Reviews
 /pr-ddd: <pass | fail, overridden: reason | not applicable>, score <n>.
+/pr-ui-quality: <pass | fail, overridden: reason | not applicable>, score <n>.
 
 <TICKET-ID> <ticket title>
 
@@ -146,8 +151,8 @@ GitHub then shows each PR's place in the stack (`1/3`, `2/3`, ...) and a stack p
 stack number. Do not write positions or neighbour links into titles or bodies: the stack shows
 them. `link` keeps the PRs and corrects any base that breaks the chain.
 
-Prefix the push with `ARMADA_DDD_OVERRIDE="<reason>"` only when the developer gave an override
-reason in step 1. Report each PR's URL. The developer adds the reviewers.
+Prefix the push with `ARMADA_DDD_OVERRIDE="<reason>"` and/or `ARMADA_UI_QUALITY_OVERRIDE="<reason>"`
+only when the developer gave an override reason for that review in step 1. Report each PR's URL. The developer adds the reviewers.
 
 ## 7. Hand over
 

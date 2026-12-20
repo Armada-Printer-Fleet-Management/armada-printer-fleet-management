@@ -6,7 +6,7 @@ Maintenance scripts that run outside the applications.
 |---|---|
 | `sync_agent_config.py` | Generates `.github/skills/`, `.github/prompts/`, and the `CLAUDE.md` import stubs from the canonical sources. Run it after editing a skill. |
 | `export_ai_audit.py` | Exports agent session transcripts to the team's audit log. |
-| `ddd_verdict.py` | Scopes, records and checks the `/pr-ddd` architecture review of the current commit. The pre-push hook runs `check`. |
+| `review_verdict.py` | Scopes, records and checks the `/pr-ddd` architecture review and the `/pr-ui-quality` design review (`--review ddd\|ui-quality`) of the current commit. A review fails on a violation or a score below 80. The pre-push hook runs `check`. |
 | `check_ui_theme.py` | Checks that the UI theme meets WCAG standards. The pre-push hook and CI run it. Rules: `packages/ui-kit/AGENTS.md`. |
 | `affected_projects.py` | Lists the projects the current branch changes, with everything that depends on them, so the pre-push hook checks only those. |
 | `apply_rulesets.sh` | Applies branch protection rulesets to the GitHub repository. Needs admin rights. |
