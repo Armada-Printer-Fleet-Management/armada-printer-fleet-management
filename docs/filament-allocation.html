@@ -1,0 +1,424 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Filament allocation design</title>
+<link rel="stylesheet" href="shared/docs.css">
+<style>
+  /* Page-local: the cards follow database-schema.html, plus marks for what changes. */
+  .er { font-family: var(--sans); font-size: 0.85rem; margin: 0 0 1.3rem; }
+  .er-legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1.4rem; color: var(--muted); align-items: center; margin-bottom: 0.6rem; }
+  .er-legend span { display: inline-flex; gap: 8px; align-items: center; }
+  .er-legend b { font-family: var(--mono); color: var(--fg); }
+  .er-hint { font-size: 0.8rem; color: var(--muted); margin: 0.5rem 0 0; }
+  /* Always dark, like the viewer on the schema page. */
+  .scroller {
+    --bg: #161513; --fg: #e8e4dc; --muted: #9a938a; --rule: #302d29; --card: #1c1b18;
+    --d-auth: #a898f0; --d-print_job: #f08a55; --d-filament: #e1ae4b;
+    --s-add: #6bbf8a; --s-del: #ee8577; --s-mod: #82aaf2;
+    --er-hair: color-mix(in srgb, var(--rule) 60%, transparent);
+    color-scheme: dark; color: var(--fg);
+    position: relative; overflow: auto; border: 1px solid var(--rule); border-radius: 8px;
+    background-color: var(--bg); background-image: radial-gradient(var(--rule) 1px, transparent 1.2px); background-size: 16px 16px;
+  }
+  .scroller:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .sizer { position: relative; overflow: hidden; }
+  .canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .panel { position: absolute; border: 1px solid color-mix(in srgb, var(--dc) 40%, transparent); border-radius: 8px; background: color-mix(in srgb, var(--dc) 6%, transparent); }
+  .panel .ph { position: absolute; left: 14px; top: 10px; display: flex; gap: 8px; align-items: baseline; white-space: nowrap; }
+  .panel .ph b { font: 700 13px var(--sans); letter-spacing: 0.06em; text-transform: uppercase; color: var(--dc); }
+  .panel .ph code { font-size: 11px; color: var(--dc); background: none; padding: 0; }
+  svg.edges { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+  .edge path { fill: none; stroke: var(--muted); stroke-width: 1.3; }
+  .edge.ref path.ln { stroke-dasharray: 6 4; }
+  .edge.add path { stroke: var(--s-add); stroke-width: 1.6; }
+  .edge.del path { stroke: var(--s-del); stroke-width: 1.6; }
+  .tcard { position: absolute; box-sizing: border-box; background: var(--card); border: 1px solid var(--rule); border-radius: 5px; overflow: hidden; }
+  .tcard.add { border-color: var(--s-add); }
+  .tcard.del { border-color: var(--s-del); border-style: dashed; }
+  .tcard header { height: 38px; display: flex; align-items: center; gap: 8px; padding: 0 10px; border-bottom: 1px solid var(--er-hair); border-top: 3px solid var(--dc); box-sizing: border-box; }
+  .tcard header b { font: 600 15px var(--sans); white-space: nowrap; flex: 1; min-width: 0; }
+  .tcard.del header b { text-decoration: line-through; }
+  .badge { font: 500 9.5px var(--mono); letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); border: 1px solid currentColor; border-radius: 3px; padding: 1px 5px; white-space: nowrap; }
+  .add > header .badge { color: var(--s-add); } .del > header .badge { color: var(--s-del); } .mod > header .badge { color: var(--s-mod); }
+  .trow { height: 22px; box-sizing: border-box; display: grid; grid-template-columns: 20px 26px minmax(0, 1fr) auto; align-items: center; padding-right: 10px; font-family: var(--mono); font-size: 11px; }
+  .trow .s { justify-self: center; font-weight: 700; font-size: 12px; }
+  .trow .m { font-size: 8.5px; font-weight: 500; letter-spacing: 0.03em; color: var(--muted); }
+  .trow .m.fk, .trow .m.ref, .trow .ty.to { color: var(--rc); }
+  .trow .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .trow .ty { color: var(--muted); font-size: 10.5px; white-space: nowrap; padding-left: 8px; }
+  .trow .ty.en { font-style: italic; }
+  .trow.add { background: color-mix(in srgb, var(--s-add) 13%, transparent); } .trow.add .s { color: var(--s-add); }
+  .trow.del { background: color-mix(in srgb, var(--s-del) 13%, transparent); } .trow.del .s { color: var(--s-del); }
+  .trow.mod { background: color-mix(in srgb, var(--s-mod) 13%, transparent); } .trow.mod .s { color: var(--s-mod); }
+  .trow.del .n, .trow del { text-decoration: line-through; color: var(--muted); }
+  .trow:hover { background: color-mix(in srgb, var(--dc) 18%, transparent); }
+  .foot { height: 20px; box-sizing: border-box; display: flex; align-items: center; padding: 0 10px; font-size: 10.5px; color: var(--muted); border-top: 1px dashed var(--er-hair); white-space: nowrap; }
+  #tip { position: fixed; z-index: 50; max-width: 320px; background: var(--fg); color: var(--bg); border-radius: 5px; padding: 8px 10px; font: 0.78rem/1.45 var(--sans); pointer-events: none; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18); }
+  #tip .tn { font-family: var(--mono); font-size: 0.72rem; opacity: 0.75; margin-bottom: 3px; }
+</style>
+</head>
+<body data-depth="0">
+<div class="layout">
+<nav></nav>
+<main>
+
+<h1>Filament allocation design</h1>
+<p class="lede">
+  How the server charges print jobs against each user's filament balance, and how that balance is topped up.
+</p>
+
+<h2 id="overview">Overview</h2>
+<p>
+  Users are given money to spend on filament, not grams. Each material has a price per gram, so a job's cost
+  is its estimated grams multiplied by that price.
+</p>
+<ul>
+  <li><strong>Charging for a job:</strong> when a user submits a print job, its estimated cost is deducted
+    from their balance. If the job is rejected, fails or is cancelled, the cost is refunded.</li>
+  <li><strong>Recurring allowance:</strong> a user can have an allowance that tops up their balance on a
+    schedule, such as $10 every month.</li>
+  <li><strong>One-time allocation:</strong> staff and admins can also add to a user's balance once.</li>
+</ul>
+<p>Every change to a balance is recorded in the filament ledger.</p>
+
+<h2 id="ledger">The ledger records money and grams</h2>
+<p>
+  The ledger is the append-only history of every change to a balance. Each entry records its cost in dollars,
+  which is what balances are kept in. Entries for a job also record its grams and material, since
+  institutions will want to know how much filament, by weight, is being used. Top ups and one-time
+  allocations have no grams or material.
+</p>
+<p>
+  These grams are the estimate taken when the job was submitted. What a printer actually used is recorded
+  on <code>PrinterEvent</code>.
+</p>
+
+<h2 id="allocating">Allocating money to users</h2>
+<p>
+  Recurring allowances and one-time allocations are stored differently, because they are different kinds of
+  thing.
+</p>
+<ul>
+  <li><strong>Recurring allowance:</strong> a standing rule. It is stored as the user's
+    <code>FilamentAllocation</code> record, and each top up it produces is a ledger entry.</li>
+  <li><strong>One-time allocation:</strong> a single event. It is only a ledger entry, which records who
+    granted it, and needs no <code>FilamentAllocation</code> record.</li>
+</ul>
+<p>
+  The existing <code>Period</code> table is removed. It describes one named range of dates, such as a
+  semester, so it can't say how often an allowance repeats.
+</p>
+
+<h3 id="frequency">How often an allowance repeats</h3>
+<p>
+  Each user has at most one <code>FilamentAllocation</code>, which holds:
+</p>
+<div class="table-wrap">
+  <table>
+    <thead><tr><th>Field</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><code>amount</code></td><td>The balance, in dollars, that each top up brings the user to.</td></tr>
+      <tr><td><code>frequency</code></td><td>How often the balance is topped up: daily, weekly or monthly.</td></tr>
+      <tr><td><code>next_grant_on</code></td><td>When the next top up is due. Setting a later date delays the start of an allowance.</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>
+  The deployment's configuration sets a default amount and frequency, which are copied to each new user's
+  record. Staff can then change them for one user. The cost of copying is that a new default doesn't reach
+  existing users without a bulk update.
+</p>
+<p>
+  <strong>Left open for implementation:</strong> not every month has a 29th, 30th or 31st. If each date is
+  worked out from the previous one, a monthly allowance due on January 31 moves to February 28 and then
+  stays on the 28th. Whoever builds this decides how to handle it, for example by only allowing days 1 to 28
+  or by accepting the shift.
+</p>
+
+<h3 id="top-up">Allowances top up the balance</h3>
+<p>
+  An allowance raises the balance to its amount, and never lowers it. With a $10 allowance, a user with $4
+  left receives $6, and a user with $25 left from a one-time allocation receives nothing and keeps the $25.
+</p>
+<p>Three alternatives were considered:</p>
+<ul>
+  <li><strong>Resetting the balance</strong> to the amount would wipe out one-time allocations.</li>
+  <li><strong>Adding the full amount</strong> each time would let unused allowance pile up.</li>
+  <li><strong>Keeping two balances</strong>, one for the allowance and one for one-time allocations, would be
+    the most accurate. But every deduction and refund would have to track which balance it used, and that
+    complexity isn't needed within the capstone's scope.</li>
+</ul>
+
+<div class="callout">
+  <p>
+    <strong>Observed loophole.</strong> A refund can lift a balance above the allowance. A user with $10
+    submits an $8 job, is topped up from $2 back to $10, then cancels the job and ends with $18. Repeating
+    this each time the allowance is due keeps growing the balance.
+  </p>
+  <p>
+    Counting the money held by open jobs during a top up would prevent this, but it would shortchange anyone
+    whose job is genuinely printing at that moment. The loophole takes deliberate timing, each repeat gains
+    the user at most one allowance, and staff can see it in the ledger and correct it.
+  </p>
+</div>
+
+<h3 id="job">The background job</h3>
+<p>
+  A background job finds the allowances that are due. For each one, a single transaction adds the top up,
+  writes its ledger entry and moves <code>next_grant_on</code> to the next future date. If the balance is
+  already high enough, only the date moves. However many top ups were missed, one is enough to catch up.
+</p>
+<p>
+  The job runs once a day, just after midnight in the site's time zone, which matches the highest
+  frequency. The site's time zone is set in its configuration. The scheduler retries a run that fails, so a
+  brief fault doesn't delay top ups until the next day, and it catches up on a run that never started, such
+  as when the server was down at midnight. Staff can also start the job by hand if it keeps failing.
+</p>
+<p>
+  Running the job again can't top up twice, because the date has already moved. That holds only if two runs
+  never process the same allowance at once, such as a manual run during the scheduled one.
+</p>
+<p>
+  The alternative was to check for a due allowance whenever a balance is read. That would suit a balance
+  with its own endpoint, but here the balance comes back with the get and list users endpoints, so listing
+  users would check every user on the page. The background job runs rarely and at a quiet time, so its cost
+  is small.
+</p>
+
+<h2 id="balance">Tracking a user's balance</h2>
+<p>
+  The ledger is append-only, which makes it a reliable history but a slow way to find a current balance. The
+  current balance is therefore stored as well, in a table that belongs to the filament domain and is keyed by
+  user ID. Every change updates the balance and adds its ledger entry in the same transaction, so the two
+  can't drift apart. This covers deductions, refunds, top ups and one-time allocations.
+</p>
+<p>
+  The balance is not a field on the user record because users belong to a different domain. Domains refer to
+  each other only by ID, so filament code should not write to the users table.
+</p>
+
+<h2 id="viewing">Viewing balances and history</h2>
+<p>
+  Getting a user returns their current balance. Listing users does too, and fetches the balances for the
+  whole page in one query, so showing them to staff stays cheap. The history is a paginated list of a user's
+  ledger entries. Users can see their own, and staff can see anyone's.
+</p>
+<p>
+  The API handler combines the two: it asks the auth domain for the users and the filament domain for their
+  balances, so neither domain needs to know about the other. The balance sits next to the user in the
+  response, not inside the <code>User</code> message, which belongs to the auth domain. When listing users,
+  each balance carries its user ID so the client can match them up.
+</p>
+
+<h2 id="schema-changes">Proposed database changes</h2>
+<p>
+  The changes stay inside the filament domain. <code>User</code> and <code>PrintJob</code> are shown only
+  because filament tables refer to them. The <a href="database-schema.html">database schema</a> page shows
+  the schema as it is today.
+</p>
+<div class="er">
+  <div class="er-legend">
+    <span><b>+</b> added</span>
+    <span><b>~</b> changed</span>
+    <span><b>&minus;</b> removed</span>
+    <span><svg width="44" height="14" aria-hidden="true"><path d="M2 7 H42" stroke="currentColor" stroke-width="1.4" /></svg> foreign key, same domain</span>
+    <span><svg width="44" height="14" aria-hidden="true"><path d="M2 7 H42" stroke="currentColor" stroke-width="1.4" stroke-dasharray="6 4" /></svg> ID-only reference across domains</span>
+    <span><code>?</code> nullable</span>
+  </div>
+  <div class="scroller" id="scroller" tabindex="0" role="group" aria-label="Diagram of the proposed filament table changes">
+    <div class="sizer" id="sizer"><div class="canvas" id="canvas"><svg class="edges" id="edges" aria-hidden="true"></svg></div></div>
+  </div>
+  <p class="er-hint">Hover a column for its notes. Cards leave out <code>created_at</code> and <code>updated_at</code> unless the table is append-only.</p>
+</div>
+
+<h2 id="requirements">Technical requirements</h2>
+
+<h3 id="requirements-database">Database</h3>
+<ul>
+  <li>Add a <code>FilamentBalance</code> table, keyed by user ID, to the filament domain.</li>
+  <li>In <code>FilamentLedgerEntry</code>, add <code>cost</code> and replace <code>balance_after_g</code> with
+    <code>new_balance</code>, both in dollars. Keep <code>amount_g</code> as a record of the filament's weight,
+    now optional.</li>
+  <li>Add to <code>FilamentLedgerEntry</code> an optional reference to the material, who granted a
+    one-time allocation, and an entry type that tells allowance top ups apart from one-time allocations.</li>
+  <li>In <code>FilamentAllocation</code>, replace <code>granted_g</code>, <code>period_id</code>,
+    <code>source</code> and <code>expires_at</code> with <code>amount</code>, <code>frequency</code> and
+    <code>next_grant_on</code>, and allow one record per user.</li>
+  <li>Remove the <code>Period</code> table.</li>
+  <li>Update the <a href="database-schema.html">database schema diagram</a> in the same change as the migration.</li>
+</ul>
+
+<h3 id="requirements-server">Server</h3>
+<ul>
+  <li>Charge jobs in dollars: deduct the estimated grams multiplied by the material's price per gram when a
+    job is submitted, and refund it when the job is rejected, fails or is cancelled.</li>
+  <li>Include the balance in the get user and list users endpoints.</li>
+  <li>Add a paginated endpoint that lists a user's ledger entries.</li>
+  <li>Let staff grant a one-time allocation and change a user's allowance.</li>
+  <li>Add the daily background job, run by a scheduler that retries failed runs and catches up on missed ones.</li>
+  <li>Add a manual trigger that lets staff run the job, for when it fails.</li>
+</ul>
+
+<h3 id="requirements-config">Configuration</h3>
+<ul>
+  <li>Add the default allowance and the site's time zone to the deployment configuration.</li>
+</ul>
+
+<section class="ai-statement">
+  <h2>AI Use Statement</h2>
+  <dl>
+    <dt>Tool</dt><dd>Claude Code (Opus 5.5)</dd>
+    <dt>Mode</dt><dd>Local</dd>
+    <dt>Output</dt><dd>created this page's template; proposed the allowance design; wrote and reorganised the page from the developer's draft and decisions; drew the database changes diagram</dd>
+    <dt>Data</dt><dd>none</dd>
+    <dt>Verified</dt><dd>Ideation was done by the developer.  Any edits by Claude was reviewed and checked to be consistent with what I expect.</dd>
+  </dl>
+  <p>
+    Required by the project's <a href="../.integrity/POLICY.md">AI use policy</a>. The
+    verification field is written by a developer, never by an agent.
+  </p>
+</section>
+
+</main>
+</div>
+<script src="shared/nav.js"></script>
+<div id="tip" hidden></div>
+<script>
+  (function () {
+    const DOM = { auth: 'Auth', print_job: 'Print Job', filament: 'Filament Allocation' };
+    const BADGE = { add: 'new', mod: 'changed', del: 'removed', '': 'unchanged' };
+    const SIGN = { add: '+', mod: '~', del: '\u2212', '': '' };
+    // s: what happens to the table. Columns: [change, name, type, mark, reference, note, old name]
+    const T = {
+      User: { d: 'auth', s: '', f: ['other columns not shown'], c: [
+        ['', 'id', 'uuid', 'pk', '', 'Users gain no balance column, so the filament domain never writes to this table.']] },
+      PrintJob: { d: 'print_job', s: '', f: ['other columns not shown'], c: [
+        ['', 'id', 'uuid', 'pk', '', '']] },
+      FilamentLedgerEntry: { d: 'filament', s: 'mod', f: ['append-only'], c: [
+        ['', 'id', 'uuid', 'pk', '', ''],
+        ['', 'user_id', 'uuid', 'ref', 'User', 'Whose balance this changes.'],
+        ['', 'print_job_id', 'uuid?', 'ref', 'PrintJob', 'Ties a job\u2019s deduction to its refund.'],
+        ['add', 'filament_material_id', 'uuid?', 'fk', 'FilamentMaterial', 'The material a job was priced with. Empty for top ups and one-time allocations.'],
+        ['add', 'granted_by_user_id', 'uuid?', 'ref', 'User', 'The staff member who made a one-time allocation. Empty otherwise.'],
+        ['mod', 'entry_type', 'enum', '', '', 'Gains a value for allowance top ups, so they can be told apart from one-time allocations.'],
+        ['mod', 'amount_g', 'numeric?', '', '', 'Kept as a record of filament weight; the balance no longer uses it. Signed like cost. Now optional, since top ups and one-time allocations have no grams. These are estimates: actual use is on PrinterEvent.'],
+        ['add', 'cost', 'numeric', '', '', 'In dollars: the grams times the material\u2019s cost per gram. Signed: deductions are negative.'],
+        ['mod', 'new_balance', 'numeric', '', '', 'Now in dollars instead of grams.', 'balance_after_g'],
+        ['', 'reason', 'text', '', '', ''],
+        ['', 'created_at', 'timestamp', '', '', '']] },
+      FilamentBalance: { d: 'filament', s: 'add', f: ['one row per user: user_id is the key'], c: [
+        ['add', 'user_id', 'uuid', 'ref', 'User', 'Whose balance this is.'],
+        ['add', 'balance', 'numeric', '', '', 'In dollars. Updated in the same transaction as each ledger entry.']] },
+      FilamentAllocation: { d: 'filament', s: 'mod', f: ['now one per user: unique user_id'], c: [
+        ['', 'id', 'uuid', 'pk', '', ''],
+        ['', 'user_id', 'uuid', 'ref', 'User', 'Whose allowance this is. Now unique.'],
+        ['mod', 'amount', 'numeric', '', '', 'The balance each top up brings the user to, in dollars instead of grams.', 'granted_g'],
+        ['add', 'frequency', 'enum', '', '', 'How often the balance is topped up: daily, weekly or monthly.'],
+        ['add', 'next_grant_on', 'date', '', '', 'When the next top up is due. Setting a later date delays the start of an allowance.'],
+        ['del', 'period_id', 'uuid', 'fk', 'Period', 'Replaced by frequency and next_grant_on.'],
+        ['del', 'source', 'text', '', '', 'Every record is now a recurring allowance, so there is no source to tell apart.'],
+        ['del', 'expires_at', 'timestamp?', '', '', 'Allowances repeat instead of expiring.']] },
+      Period: { d: 'filament', s: 'del', c: [
+        ['del', 'id', 'uuid', 'pk', '', ''],
+        ['del', 'name', 'text', '', '', ''],
+        ['del', 'starts_on', 'date', '', '', ''],
+        ['del', 'ends_on', 'date', '', '', '']] },
+      FilamentMaterial: { d: 'filament', s: '', f: ['other columns not shown'], c: [
+        ['', 'id', 'uuid', 'pk', '', ''],
+        ['', 'cost_per_g', 'numeric?', '', '', 'Turns a job\u2019s estimated grams into dollars.']] },
+    };
+    const COLS = [
+      [['auth', ['User']], ['print_job', ['PrintJob']]],
+      [['filament', ['FilamentLedgerEntry', 'FilamentBalance']]],
+      [['filament', ['FilamentAllocation', 'Period', 'FilamentMaterial']]],
+    ];
+    const W = 310, G = 92, PADX = 30, TOP = 40, HEAD = 39, ROW = 22, FOOT = 20, GAP = 22, GHEAD = 44, PPAD = 14, RIGHT = 48;
+    const CORRIDOR = 20; // The line from the last column to User runs above the panels.
+    const L = {}, panels = {};
+    let CH = 0;
+    const colX = c => PADX + c * (W + G), CW = colX(COLS.length - 1) + W + RIGHT + 14;
+    COLS.forEach((col, ci) => {
+      let y = TOP; const x = colX(ci);
+      col.forEach(([d, names]) => {
+        const top = y; y += GHEAD;
+        names.forEach((n, i) => {
+          const h = HEAD + T[n].c.length * ROW + (T[n].f || []).length * FOOT + 2;
+          L[n] = { x, y, h, col: ci }; y += h + (i < names.length - 1 ? GAP : 0);
+        });
+        y += 16;
+        const p = panels[d] || (panels[d] = { x0: x - PPAD, y0: top, x1: 0, y1: 0 });
+        p.x1 = x + W + (ci === COLS.length - 1 ? RIGHT : PPAD); p.y1 = Math.max(p.y1, y);
+        y += 40;
+      });
+      CH = Math.max(CH, y - 40 + 24);
+    });
+
+    const canvas = document.getElementById('canvas'), svg = document.getElementById('edges');
+    canvas.style.width = CW + 'px'; canvas.style.height = CH + 'px';
+    svg.setAttribute('width', CW); svg.setAttribute('height', CH);
+    const dc = d => `var(--d-${d})`;
+    Object.entries(panels).forEach(([d, p]) => {
+      const el = document.createElement('div'); el.className = 'panel';
+      el.style.cssText = `left:${p.x0}px;top:${p.y0}px;width:${p.x1 - p.x0}px;height:${p.y1 - p.y0}px;--dc:${dc(d)}`;
+      el.innerHTML = `<div class="ph"><b>${DOM[d]}</b><code>${d}</code></div>`;
+      canvas.insertBefore(el, svg);
+    });
+    Object.entries(T).forEach(([n, t]) => {
+      const l = L[n], el = document.createElement('div'); el.className = `tcard ${t.s}`; el.dataset.t = n;
+      el.style.cssText = `left:${l.x}px;top:${l.y}px;width:${W}px;height:${l.h}px;--dc:${dc(t.d)}`;
+      el.innerHTML = `<header><b>${n}</b><span class="badge">${BADGE[t.s]}</span></header>` + t.c.map(([s, nm, ty, mk, ref, , old], i) => {
+        const link = mk === 'fk' || mk === 'ref';
+        const type = link ? '\u2192 ' + ref + (ty.endsWith('?') ? '?' : '') : ty;
+        return `<div class="trow ${s}" data-i="${i}" style="${link ? `--rc:${dc(T[ref].d)}` : ''}"><span class="s">${SIGN[s]}</span><span class="m ${mk}">${mk.toUpperCase()}</span><span class="n">${old ? `<del>${old}</del> \u2192 ` : ''}${nm}</span><span class="ty${link ? ' to' : ''}${ty === 'enum' ? ' en' : ''}">${type}</span></div>`;
+      }).join('') + (t.f || []).map(f => `<div class="foot">${f}</div>`).join('');
+      canvas.appendChild(el);
+    });
+
+    // Each target has its own lane in the gutter it is reached through, so lines never overlap.
+    const gutter = (g, at) => colX(g) - G + G * at;
+    const LANE = { User: gutter(1, 0.36), PrintJob: gutter(1, 0.64), FilamentMaterial: gutter(2, 0.36), Period: colX(2) + W + 22 };
+    const UP = gutter(2, 0.64);
+    const ay = (n, i) => L[n].y + HEAD + i * ROW + ROW / 2;
+    const draw = (parent, d, cls) => { const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', d); p.setAttribute('class', cls); parent.appendChild(p); };
+    Object.entries(T).forEach(([n, t]) => t.c.forEach(([s, , , mk, ref], i) => {
+      if (mk !== 'fk' && mk !== 'ref') return;
+      const a = L[n], b = L[ref], sy = ay(n, i), ty = ay(ref, 0), lx = LANE[ref];
+      const sx = a.col <= b.col ? a.x + W : a.x, tx = a.col < b.col ? b.x : b.x + W;
+      const pts = a.col - b.col === 2
+        ? [[sx, sy], [UP, sy], [UP, CORRIDOR], [lx, CORRIDOR], [lx, ty], [tx, ty]]
+        : [[sx, sy], [lx, sy], [lx, ty], [tx, ty]];
+      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.setAttribute('class', `edge ${mk} ${s}`);
+      const px = sx + Math.sign(pts[1][0] - sx) * 12, bx = tx + Math.sign(lx - tx) * 8;
+      draw(g, 'M' + pts.map(p => p.join(' ')).join(' L'), 'ln');
+      draw(g, `M${px} ${sy} L${sx} ${sy - 6} M${px} ${sy} L${sx} ${sy + 6} M${bx} ${ty - 6} L${bx} ${ty + 6}`, 'mk');
+      svg.appendChild(g);
+    }));
+
+    // Like the schema page, the viewer may run past the text column to fit more.
+    const root = document.getElementById('scroller'), sizer = document.getElementById('sizer'), main = document.querySelector('main');
+    function fit() {
+      const room = document.documentElement.clientWidth - root.getBoundingClientRect().left - 16;
+      const width = Math.min(CW + 2, Math.max(main.clientWidth, room));
+      root.style.width = width + 'px';
+      const z = Math.max(0.6, Math.min(1, (width - 2) / CW));
+      canvas.style.transform = `scale(${z})`; sizer.style.width = CW * z + 'px'; sizer.style.height = CH * z + 'px';
+    }
+    addEventListener('resize', fit); fit();
+
+    const tip = document.getElementById('tip');
+    canvas.addEventListener('pointermove', ev => {
+      const row = ev.target.closest('.trow'), note = row && T[row.parentElement.dataset.t].c[row.dataset.i];
+      tip.hidden = !(note && note[5]);
+      if (tip.hidden) return;
+      tip.innerHTML = `<div class="tn">${row.parentElement.dataset.t}.${note[1]}</div>${note[5]}`;
+      const x = ev.clientX + 14, y = ev.clientY + 16;
+      tip.style.left = Math.max(8, Math.min(x, innerWidth - tip.offsetWidth - 8)) + 'px';
+      tip.style.top = (y + tip.offsetHeight > innerHeight - 8 ? ev.clientY - tip.offsetHeight - 12 : y) + 'px';
+    });
+    canvas.addEventListener('pointerleave', () => { tip.hidden = true; });
+  })();
+</script>
+</body>
+</html>
