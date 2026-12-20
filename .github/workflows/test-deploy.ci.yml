@@ -677,6 +677,36 @@ jobs:
           grep -qF someone@example.invalid <<< "$queue"
           echo "::endgroup::"
 
+          echo "::group::The server reads and removes a report Postfix writes into the Maildir"
+          # Injected locally, past hold and the SMTP checks, so Postfix's virtual delivery writes it
+          # with the owner and modes a real report gets. It names no notification, so the server
+          # logs it as discarded and removes it.
+          reports_address=$(docker exec armada-server-1 printenv MAIL_REPORTS_ADDRESS)
+          envelope_id=$(cat /proc/sys/kernel/random/uuid)
+          printf '%s\r\n' "Subject: Delivery report" "MIME-Version: 1.0" \
+            'Content-Type: multipart/report; report-type=delivery-status; boundary="R"' "" \
+            "--R" "Content-Type: text/plain" "" "Delivered." \
+            "--R" "Content-Type: message/delivery-status" "" \
+            "Reporting-MTA: dns; mail.example.test" "Original-Envelope-Id: $envelope_id" "" \
+            "Final-Recipient: rfc822; someone@example.invalid" "Action: relayed" "Status: 2.0.0" "" \
+            "--R--" | docker exec -i armada-postfix-1 sendmail -f '' -- "$reports_address"
+          written() { [ -n "$(docker exec armada-postfix-1 find /var/mail/reports -type f -path '*/new/*')" ]; }
+          removed() {
+            docker logs armada-server-1 2>&1 | grep -F 'delivery report discarded' | grep -qF "$envelope_id" &&
+              ! written
+          }
+          for _ in $(seq 30); do written && break; sleep 2; done
+          written || { echo "::error::Postfix did not write the report"; exit 1; }
+          docker exec armada-postfix-1 find /var/mail/reports -type f -path '*/new/*' -exec stat -c '%u:%g %a %n' {} +
+          # The poller reads every 60 seconds by default.
+          for _ in $(seq 45); do removed && break; sleep 2; done
+          if ! removed; then
+            docker logs --tail 20 armada-server-1
+            echo "::error::The server did not read and remove the report"
+            exit 1
+          fi
+          echo "::endgroup::"
+
           echo "::group::Status shows the send mode and the certificate's expiry"
           status=$(armada status)
           echo "$status"

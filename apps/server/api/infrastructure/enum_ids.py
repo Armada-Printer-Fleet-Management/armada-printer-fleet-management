@@ -8,6 +8,7 @@ from uuid import UUID
 from core_domain.auth import UserRole, UserStatus
 from core_domain.content_asset import FileType
 from core_domain.legal import LegalDocumentKind
+from core_domain.notification import NotificationChannel, NotificationStatus, NotificationType
 from core_domain.print_job import PrintJobStatus
 from core_domain.queue import PrinterQueueRole
 
@@ -53,6 +54,27 @@ USER_STATUS_IDS: dict[UserStatus, UUID] = {
 PRINTER_QUEUE_ROLE_IDS: dict[PrinterQueueRole, UUID] = {
     PrinterQueueRole.MEMBER: UUID("9d2e4b77-15d0-4da2-83b0-66e06324b663"),
     PrinterQueueRole.MANAGER: UUID("ef2bbad2-40e6-48c3-a8c1-9a5e5d60da31"),
+}
+
+
+NOTIFICATION_TYPE_IDS: dict[NotificationType, UUID] = {
+    NotificationType.JOB_STATUS: UUID("31916458-a942-4f64-a828-07175c382be4"),
+    NotificationType.LOW_BALANCE: UUID("4c40bdda-36f5-4f37-a0cd-32697f75d2be"),
+    NotificationType.BROADCAST: UUID("6555a126-94eb-4058-9c5a-77e87b81f8b3"),
+    NotificationType.TEST: UUID("df665820-86ce-4adc-95c0-1782a20738a6"),
+}
+
+NOTIFICATION_CHANNEL_IDS: dict[NotificationChannel, UUID] = {
+    NotificationChannel.EMAIL: UUID("5d3af793-1be4-4325-85a3-c233c02fbb61"),
+    NotificationChannel.IN_APP: UUID("69023758-3198-442d-b8cb-fde19d63d8ea"),
+}
+
+NOTIFICATION_STATUS_IDS: dict[NotificationStatus, UUID] = {
+    NotificationStatus.PENDING: UUID("9bdccb38-5dae-4c99-8c8d-cf2dedc55065"),
+    NotificationStatus.SUBMITTED: UUID("d59df8e2-953f-4c0b-a3b5-184e5653a626"),
+    NotificationStatus.DELAYED: UUID("64a574e5-19b9-4702-a272-be9e93d05d11"),
+    NotificationStatus.DELIVERED: UUID("34352603-131c-45af-a821-1ac709df34c0"),
+    NotificationStatus.FAILED: UUID("a430bf08-6d80-41f8-bb63-609a38c74c32"),
 }
 
 # Members the dev seed and the SQL repositories need whose enums are not in packages/proto yet.

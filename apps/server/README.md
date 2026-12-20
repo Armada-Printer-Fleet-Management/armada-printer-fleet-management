@@ -102,6 +102,17 @@ uv run python dev_seed.py
 uv run alembic revision --rev-id 0002 -m "describe the change"   # a new, empty migration
 ```
 
+## Email
+
+The dev stack's server sends through Mailpit, whose inbox is at http://localhost:8025. To send a
+test email to a user, here the seeded student, from the repo root:
+
+```
+docker compose -f infra/dev/compose.yaml --env-file config/compose.dev.env exec server uv run python send_test_email.py 00000000-0000-4000-8000-000000000100
+```
+
+Add `--to <address>` to send it somewhere else. Rules: [`AGENTS.md`](AGENTS.md#email).
+
 ## Tests
 
 ```
