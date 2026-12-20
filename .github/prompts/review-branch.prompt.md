@@ -48,28 +48,29 @@ Compare each lockfile between the main checkout and the worktree:
 
 | Ecosystem | Lockfile | Shared directory |
 |---|---|---|
-| Node | `pnpm-lock.yaml` | `node_modules` |
-| Python | `uv.lock` | `.venv` |
+| Node | root `pnpm-lock.yaml` | root `node_modules`, and each workspace member's `node_modules` |
+| Python | each project's `uv.lock`, such as `apps/server/uv.lock` | that project's `.venv` |
 
-For each: if the lockfile is byte-identical and the main checkout's directory exists, link it.
-Otherwise run the real install in the worktree (`pnpm install` / `uv sync`).
+For each: link it only if the lockfile is byte-identical, the main checkout's directory exists, and
+the branch changes nothing under `packages/` or `plugins/`. Linked environments resolve those
+directories to the main checkout, so the branch's own changes there would go untested.
+Otherwise run the real install in the worktree (`pnpm install` / `uv sync --project <project>`).
 
 Compare with `git diff --no-index --quiet <main>/<lockfile> <worktree>/<lockfile>`, or hash both.
 
-**5. Link when shared.**
+**5. Link when shared.** Repeat for each directory in the table; `<dir>` is its path from the
+repository root.
 
 Windows (junctions need no administrator rights):
 
 ```powershell
-New-Item -ItemType Junction -Path "<worktree>\node_modules" -Target "<main>\node_modules"
-New-Item -ItemType Junction -Path "<worktree>\.venv"        -Target "<main>\.venv"
+New-Item -ItemType Junction -Path "<worktree>\<dir>" -Target "<main>\<dir>"
 ```
 
 Linux and macOS:
 
 ```bash
-ln -s "<main>/node_modules" "<worktree>/node_modules"
-ln -s "<main>/.venv"        "<worktree>/.venv"
+ln -s "<main>/<dir>" "<worktree>/<dir>"
 ```
 
 Never create the link over an existing real directory — check first and skip if one is present.
@@ -89,7 +90,7 @@ Use `main...origin/<branch>` (three dots) so the diff is against the merge base 
 whatever `main` currently points at.
 
 Then give a short review: what the change does, anything that looks incorrect, and anything that
-contradicts the conventions in `CLAUDE.md`. Point at files by path and line.
+contradicts the conventions in `AGENTS.md`, root or nested. Point at files by path and line.
 
 **8. Run the architecture review.** Run `/pr-ddd <worktree>` with the worktree's path, so the
 change gets a second, independent DDD check at review time even if the author's push was
@@ -101,7 +102,7 @@ they gave one, belongs in the pull request description: compare it with what `/p
 
 - A linked `.venv` is shared, not copied. Installing a package inside the worktree modifies the
   main checkout's environment too. If they need to install anything, unlink first and run a real
-  `uv sync`. The same applies to `node_modules`.
+  `uv sync --project <project>`. The same applies to `node_modules`.
 - Lockfiles matching does not guarantee the branch needs nothing new — a dependency added without
   the lockfile being regenerated will appear to match. If an import fails at runtime, that is the
   likely cause; fall back to a real install.
@@ -113,6 +114,6 @@ git worktree remove "../<repo-name>-worktrees/<branch-slug>"
 git worktree prune
 ```
 
-Remove the junction or symlink before removing the worktree, so the removal cannot follow the link
+Remove every junction or symlink before removing the worktree, so the removal cannot follow a link
 into the main checkout's dependencies. On Windows: `(Get-Item <path>).Delete()`. On Linux and
 macOS: `rm` the link itself, never `rm -r` through it.

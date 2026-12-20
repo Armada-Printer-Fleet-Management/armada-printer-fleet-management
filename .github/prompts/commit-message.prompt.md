@@ -9,7 +9,8 @@ description: "Compose a commit message that satisfies this repository's commit c
 
 Compose a commit message in this repository's required format and return it.
 
-**This skill never runs `git commit`, `git add`, or any command that writes.** It reads and
+**This skill never runs `git commit`, `git add`, or any command that changes the
+repository.** It reads and
 composes. Committing is the caller's decision.
 
 ## Inputs
@@ -50,7 +51,7 @@ Never invent a ticket ID. Never guess one from the diff.
 - one bullet per meaningful change
 
 AI Use Statement
-  Tool:     Claude Code (Opus 5)
+  Tool:     Claude Code (<model>)
   Mode:     Local
   Output:   what the agent produced
   Data:     none
@@ -121,7 +122,7 @@ field values aligned:
 
 ```
 AI Use Statement
-  Tool:     Claude Code (Opus 5)
+  Tool:     Claude Code (<model>)
   Mode:     Local
   Output:   parser for the printer status payload, plus its unit tests
   Data:     none
@@ -131,7 +132,7 @@ AI Use Statement
 
 | Field | How to fill it |
 |---|---|
-| Tool | The product and model you actually are. `Claude Code (Opus 5)`, `Copilot CLI (Sonnet 5)`. |
+| Tool | The product and model you actually are, with its version: `Claude Code (<model>)`, `Copilot CLI (<model>)`. |
 | Mode | `Web`, `Desktop`, or `Local`. |
 | Output | What you produced in this session, concretely and in past tense. One line. |
 | Data | Normally `none`. Name any anonymisation if there was some. |
@@ -220,7 +221,7 @@ feat(printer): add Moonraker status polling
 - Make the interval configurable so slow networks can back off
 
 AI Use Statement
-  Tool:     Claude Code (Opus 5)
+  Tool:     Claude Code (<model>)
   Mode:     Local
   Output:   the polling loop, offline detection, and their unit tests
   Data:     none
