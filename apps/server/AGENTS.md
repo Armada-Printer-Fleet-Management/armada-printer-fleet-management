@@ -46,7 +46,7 @@ implementations in `plugins/`, never here.
 
 Follow `print_job`, the worked example:
 
-1. The rule goes on the entity in `packages/core-domain/core_domain/<domain>/entities.py`.
+1. The rule goes on the entity in `packages/core-domain/src/core_domain/<domain>/entities.py`.
 2. The use case goes on the domain service in `api/domains/<domain>/service.py`, using `change()`
    when it changes an entity. A rule that needs another domain's fact takes it as a plain value
    or a callback typed by ID, as `PrintJobService.submit` does, never that domain's types.
