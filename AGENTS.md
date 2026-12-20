@@ -517,6 +517,7 @@ that a component's loading skeletons still match it, due on every UI change.
 | Migrate the dev database       | `docker compose -f infra/dev/compose.yaml --env-file config/compose.dev.env run --rm --build migrate` (the dev stack also runs it on start) |
 | Migrate natively               | `uv run --directory apps/server alembic upgrade head` (set `DB_*`; see `apps/server/README.md`) |
 | Seed the dev database natively | `uv run --directory apps/server python dev_seed.py` (set `DB_*`)     |
+| Send a test email (dev stack)  | `docker compose -f infra/dev/compose.yaml --env-file config/compose.dev.env exec server uv run python send_test_email.py <user id>` (arrives in Mailpit, http://localhost:8025) |
 | New migration                  | `uv run --directory apps/server alembic revision --rev-id <next number> -m "<change>"` |
 | Regenerate API docs (`docs/api/`) | `uv run --project apps/server python apps/server/export_openapi.py` (pre-commit runs it; never hand-edit `docs/api/`) |
 | Build desktop app (Windows)    | `python apps/desktop/build_run.py`                                   |

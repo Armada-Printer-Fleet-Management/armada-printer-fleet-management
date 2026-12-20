@@ -23,6 +23,7 @@ dependencies = [
   "psycopg[binary]>=3.3,<4", # https://github.com/psycopg/psycopg, LGPL-3.0 -- the Postgres driver, sync and async
   "auth-oidc",          # plugins/auth-oidc -- the TokenVerifier plugin for OpenID Connect providers
   "identity-keycloak",  # plugins/identity-keycloak -- the IdentityDirectory plugin for Keycloak
+  "email-smtp",         # plugins/email-smtp -- the EmailSender plugin for SMTP, and the DeliveryReports plugin for a Maildir
 ]
 
 [tool.uv.sources]
@@ -35,6 +36,7 @@ plugin-api = { path = "../../packages/plugin-api", editable = true }
 s3-file-store = { path = "../../plugins/s3-file-store", editable = true }
 auth-oidc = { path = "../../plugins/auth-oidc", editable = true }
 identity-keycloak = { path = "../../plugins/identity-keycloak", editable = true }
+email-smtp = { path = "../../plugins/email-smtp", editable = true }
 
 [dependency-groups]
 dev = [
@@ -59,7 +61,7 @@ select = ["E", "F", "I", "UP", "B"]
 [tool.pyright]
 typeCheckingMode = "strict"
 pythonVersion = "3.13"
-include = ["api", "migrations", "dev_seed.py", "e2e", "tests"]
+include = ["api", "migrations", "dev_seed.py", "send_test_email.py", "e2e", "tests"]
 exclude = ["api/gen"]
 
 [tool.pytest.ini_options]
@@ -78,7 +80,7 @@ disable_warnings = ["module-not-imported"]
 
 [tool.importlinter]
 # The plugin packages are listed so the contracts below can check their imports too.
-root_packages = ["api", "plugin_api", "s3_file_store", "auth_oidc", "identity_keycloak"]
+root_packages = ["api", "plugin_api", "s3_file_store", "auth_oidc", "identity_keycloak", "email_smtp"]
 include_external_packages = true
 
 # A domain is pure: it sees only core_domain and the standard library. Plugins reach it through
@@ -111,6 +113,7 @@ forbidden_modules = [
   "psycopg",
   "auth_oidc",
   "identity_keycloak",
+  "email_smtp",
   "jwt",
   "httpx2",
 ]
@@ -130,7 +133,7 @@ source_modules = [
   "api.routers",
   "api.services",
 ]
-forbidden_modules = ["plugin_api", "s3_file_store", "auth_oidc", "identity_keycloak"]
+forbidden_modules = ["plugin_api", "s3_file_store", "auth_oidc", "identity_keycloak", "email_smtp"]
 
 # Everything else in the server builds on api/common, so it must not reach back up into them.
 [[tool.importlinter.contracts]]
@@ -154,12 +157,12 @@ forbidden_modules = [
 name = "Ports depend on no plugin or app"
 type = "forbidden"
 source_modules = ["plugin_api"]
-forbidden_modules = ["api", "s3_file_store", "auth_oidc", "identity_keycloak"]
+forbidden_modules = ["api", "s3_file_store", "auth_oidc", "identity_keycloak", "email_smtp"]
 
 [[tool.importlinter.contracts]]
 name = "Plugins import no app"
 type = "forbidden"
-source_modules = ["s3_file_store", "auth_oidc", "identity_keycloak"]
+source_modules = ["s3_file_store", "auth_oidc", "identity_keycloak", "email_smtp"]
 forbidden_modules = ["api"]
 
 [[tool.importlinter.contracts]]
@@ -171,4 +174,4 @@ modules = ["api.domains.*"]
 name = "Inside a domain, the service sits above its ports"
 type = "layers"
 containers = ["api.domains.*"]
-layers = ["service", "(storage) | (accounts) | (printer_server) | repository"]
+layers = ["service", "(storage) | (accounts) | (printer_server) | (email) | repository"]

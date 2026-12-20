@@ -67,6 +67,9 @@ services:
     image: ${REGISTRY:-ghcr.io}/${GHCR_OWNER:?}/armada-server${IMAGE_SUFFIX:-}:${VERSION:?}
     restart: always
     logging: *logging
+    # The owner of the mail server's reports Maildir, which keeps its files private to that user,
+    # so the server can read and remove reports. The image writes no files of its own.
+    user: "2525:2525"
     depends_on:
       migrate:
         condition: service_healthy
@@ -97,8 +100,10 @@ services:
       MAIL_FROM: ${MAIL_FROM:-}
       MAIL_REPORTS_ADDRESS: ${MAIL_REPORTS_ADDRESS:-}
       MAIL_CA_FILE: /run/armada-mail/ca.crt
+      MAIL_REPORTS_DIR: /var/mail/reports
     volumes:
       - ${MAIL_DIR:-/opt/armada/mail}/clients:/run/armada-mail:ro
+      - mail_reports:/var/mail/reports
 
   # Send-only mail. It waits, healthy, until armada config mail-domain enables it, so an older
   # armada can still update a machine to this version. Reachable only inside the stack: no port
