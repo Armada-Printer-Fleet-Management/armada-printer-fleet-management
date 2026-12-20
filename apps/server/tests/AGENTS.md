@@ -105,7 +105,7 @@ Before each test, the data is reset so that no test can contaminate another: dat
 file store's objects are deleted.  Do not rebuild the database or rerun migrations between tests.
 
 State held in process memory is reset by building the app again.  `app_client` builds a new app for each test from `api/main.py`'s `production_parts()`, so
-the in-memory adapters, such as the simulated printers in `SimulatedPrinterServerPlugin` and the queues in `InMemoryPrinterQueueRepository`, start from the dev data every time.  The module-level
+the in-memory adapters, such as the simulated printers in `SimulatedPrinterServerPlugin`, start from the dev data every time.  The module-level
 `api.main.app` lives for the whole run, so a test reads only its routes and schema from it and sends requests through `app_client`.
 
 Contract tests are the one exception to starting from seeded data.  A contract describes what an adapter does from a known state, and every adapter under it must start the same way,

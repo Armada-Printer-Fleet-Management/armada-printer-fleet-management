@@ -10,5 +10,5 @@ class PrinterQueueRepository(AbstractAsyncRepository[PrinterQueueId, PrinterQueu
 
     @abstractmethod
     async def page(self, page_size: int, page_token: str) -> Page[PrinterQueue]:
-        """Oldest first. An empty token starts at the first page. Raises InvalidPageToken for a
+        """Newest first. An empty token starts at the first page. Raises InvalidPageToken for a
         token this repository did not issue."""

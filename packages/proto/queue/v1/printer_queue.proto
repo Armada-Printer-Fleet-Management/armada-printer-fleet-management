@@ -4,6 +4,17 @@ package queue.v1;
 
 import "common/v1/time_status.proto";
 import "id/v1/printer_queue_id.proto";
+import "id/v1/user_id.proto";
+
+// What a person may do in a queue they belong to.
+enum PrinterQueueRole {
+  // Not set. Never valid; treat as an error.
+  PRINTER_QUEUE_ROLE_UNSPECIFIED = 0;
+  // Submits jobs to the queue.
+  PRINTER_QUEUE_ROLE_MEMBER = 1;
+  // Also looks after the queue and its people.
+  PRINTER_QUEUE_ROLE_MANAGER = 2;
+}
 
 // A line of print jobs waiting for a printer.
 message PrinterQueue {
@@ -15,4 +26,14 @@ message PrinterQueue {
   bool is_active = 3;
   // When the queue was created and last changed.
   common.v1.TimeStatus time_status = 4;
+  // The kind of queue, such as course or club. Free text, since it differs between institutions.
+  string type = 5;
+  // What the queue is for, shown to people choosing one.
+  string description = 6;
+  // Who owns the queue. Unset for a queue the system provides.
+  id.v1.UserId user_id = 7;
+  // How many jobs one person may have in the queue at once. Unset means no limit.
+  optional uint32 max_jobs_per_user = 8;
+  // Whether staff must approve a job before it prints.
+  bool requires_approval = 9;
 }

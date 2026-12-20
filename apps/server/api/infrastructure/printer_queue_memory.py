@@ -1,14 +1,19 @@
-# Stub: keeps printer queues in process memory until the server has a database. Everything is
-# lost on restart, and every queue comes back in one page. Replacing it means writing a SQL
-# repository for api/domains/queue/repository.py and constructing that in api/main.py.
+# Keeps printer queues in process memory, for tests that need a PrinterQueueRepository without
+# Postgres. The server uses SqlPrinterQueueRepository.
 from collections.abc import Iterable
 from dataclasses import replace
 
-from core_domain.ddd import EntityNotFound, InvalidPageToken, Page
+from core_domain.ddd import EntityNotFound, Page
 from core_domain.ids import PrinterQueueId
 from core_domain.queue import PrinterQueue
 
 from api.domains.queue.repository import PrinterQueueRepository
+from api.infrastructure.page import newest_first_page
+
+
+def _copy(printer_queue: PrinterQueue) -> PrinterQueue:
+    """A copy, as a database would return, so a change is only stored once it is saved."""
+    return replace(printer_queue, memberships=list(printer_queue.memberships))
 
 
 class InMemoryPrinterQueueRepository(PrinterQueueRepository):
@@ -18,13 +23,11 @@ class InMemoryPrinterQueueRepository(PrinterQueueRepository):
     async def get(self, entity_id: PrinterQueueId) -> PrinterQueue:
         if entity_id not in self._printer_queues:
             raise EntityNotFound(entity_id)
-        return replace(self._printer_queues[entity_id])
+        return _copy(self._printer_queues[entity_id])
 
     async def save(self, entity: PrinterQueue) -> None:
-        self._printer_queues[entity.id] = replace(entity)
+        self._printer_queues[entity.id] = _copy(entity)
 
     async def page(self, page_size: int, page_token: str) -> Page[PrinterQueue]:
-        if page_token:
-            raise InvalidPageToken()
-        oldest_first = sorted(self._printer_queues.values(), key=lambda q: q.created_at)
-        return Page([replace(queue) for queue in oldest_first])
+        page = newest_first_page(self._printer_queues.values(), page_size, page_token)
+        return Page([_copy(queue) for queue in page.items], page.next_page_token)

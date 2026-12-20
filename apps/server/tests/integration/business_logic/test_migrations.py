@@ -2,6 +2,7 @@
 database from the engine fixture, because downgrading must not touch the shared one."""
 
 from pathlib import Path
+from uuid import UUID, uuid4
 
 import sqlalchemy as sa
 from alembic import command
@@ -59,9 +60,71 @@ def test_downgrade_from_head_removes_every_table(engine: sa.Engine) -> None:
 def test_seed_inserts_each_row_once(engine: sa.Engine) -> None:
     command.upgrade(Config(ALEMBIC_INI), "head")
 
-    assert seed(engine) == sum(len(rows) for _, rows in SEED)
+    # The migrations have already added the General queue.
+    assert seed(engine) == sum(len(rows) for _, rows in SEED) - 1
     assert seed(engine) == 0
     with engine.connect() as connection:
         for table, rows in SEED:
             count = connection.execute(sa.select(sa.func.count()).select_from(table)).scalar()
             assert count == len(rows)
+
+
+_GENERAL = "00000000-0000-4000-8000-000000000401"
+
+
+def general_queues(engine: sa.Engine) -> list[sa.RowMapping]:
+    with engine.connect() as connection:
+        result = connection.execute(
+            sa.text(
+                "SELECT id, name, type, user_id, is_active, requires_approval FROM printer_queues"
+                " WHERE name = 'General'"
+            )
+        )
+        return list(result.mappings())
+
+
+def test_revision_0006_adds_an_ownerless_general_queue(engine: sa.Engine) -> None:
+    command.upgrade(Config(ALEMBIC_INI), "0006")
+
+    assert [dict(row) for row in general_queues(engine)] == [
+        {
+            "id": UUID(_GENERAL),
+            "name": "General",
+            "type": "general",
+            "user_id": None,
+            "is_active": True,
+            "requires_approval": True,
+        }
+    ]
+
+
+def test_revision_0006_keeps_a_general_queue_that_already_exists(engine: sa.Engine) -> None:
+    config = Config(ALEMBIC_INI)
+    command.upgrade(config, "0006-1")
+    owner = uuid4()
+    with engine.begin() as connection:
+        connection.execute(
+            sa.text(
+                "INSERT INTO printer_queues (id, name, type, user_id, is_active, requires_approval)"
+                " VALUES (:id, 'General', 'general', :owner, false, false)"
+            ),
+            {"id": _GENERAL, "owner": owner},
+        )
+
+    command.upgrade(config, "0006")
+
+    [general] = general_queues(engine)
+    assert (general["user_id"], general["is_active"]) == (owner, False)
+
+
+def test_revision_0006_downgrades_with_an_ownerless_queue(engine: sa.Engine) -> None:
+    config = Config(ALEMBIC_INI)
+    command.upgrade(config, "0006")
+
+    command.downgrade(config, "0006-1")
+
+    columns = {
+        column["name"]: column for column in sa.inspect(engine).get_columns("printer_queues")
+    }
+    assert columns["user_id"]["nullable"] is False
+    assert general_queues(engine) == []

@@ -258,7 +258,7 @@
             ['name', 'text', '', ''],
             ['type', 'text', '', '', 'For example course, club, event. Data, not an enum, since it differs between institutions.'],
             ['description', 'text', '', ''],
-            ['user_id', 'uuid', 'ref', 'User', 'Who owns the queue.'],
+            ['user_id', 'uuid?', 'ref', 'User', 'Who owns the queue. Unset for one the system provides.'],
             ['is_active', 'bool', '', '', 'Only an active queue accepts new jobs.'],
             ['max_jobs_per_user', 'int?', '', ''],
             ['requires_approval', 'bool', '', ''],

@@ -1034,6 +1034,11 @@
         "additionalProperties": false,
         "description": "A line of print jobs waiting for a printer.",
         "properties": {
+          "description": {
+            "description": "What the queue is for, shown to people choosing one.",
+            "title": "description",
+            "type": "string"
+          },
           "id": {
             "allOf": [
               {
@@ -1048,10 +1053,23 @@
             "title": "is_active",
             "type": "boolean"
           },
+          "maxJobsPerUser": {
+            "description": "How many jobs one person may have in the queue at once. Unset means no limit.",
+            "title": "max_jobs_per_user",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "name": {
             "description": "Display name.",
             "title": "name",
             "type": "string"
+          },
+          "requiresApproval": {
+            "description": "Whether staff must approve a job before it prints.",
+            "title": "requires_approval",
+            "type": "boolean"
           },
           "timeStatus": {
             "allOf": [
@@ -1061,6 +1079,20 @@
             ],
             "description": "When the queue was created and last changed.",
             "title": "time_status"
+          },
+          "type": {
+            "description": "The kind of queue, such as course or club. Free text, since it differs between institutions.",
+            "title": "type",
+            "type": "string"
+          },
+          "userId": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/id.v1.UserId"
+              }
+            ],
+            "description": "Who owns the queue. Unset for a queue the system provides.",
+            "title": "user_id"
           }
         },
         "title": "PrinterQueue",
