@@ -113,7 +113,7 @@ def mail_settings(current: dict[str, str], mail_domain: str) -> dict[str, str]:
     def in_domain(key: str) -> bool:
         return current.get(key, "").rpartition("@")[2] == mail_domain
 
-    settings = {"MAIL_DOMAIN": mail_domain, "MAIL_HOSTNAME": mail_domain}
+    settings = {"MAIL_DOMAIN": mail_domain}
     if not in_domain("MAIL_FROM"):
         settings["MAIL_FROM"] = f"noreply@{mail_domain}"
     if not in_domain("MAIL_REPORTS_ADDRESS"):
@@ -121,6 +121,14 @@ def mail_settings(current: dict[str, str], mail_domain: str) -> dict[str, str]:
     if current.get("MAIL_SEND_MODE", "") in ("", PLACEHOLDER):
         settings["MAIL_SEND_MODE"] = "hold"
     return settings
+
+
+def mail_hostname(site_domain: str, mail_domain: str) -> str:
+    """The name the mail server greets with, as armada's mail_hostname sets it: the site's domain,
+    or the mail domain when the site has none, such as a test machine served on :80."""
+    if site_domain in ("", PLACEHOLDER) or site_domain.startswith(":"):
+        return mail_domain
+    return site_domain
 
 
 def prepare_env(
@@ -146,6 +154,12 @@ def prepare_env(
         updates["ADMIN_EMAIL"] = admin_email
     if mail_domain is not None:
         updates |= mail_settings(current, mail_domain)
+    # Like armada, the greeting follows a change of either domain while mail is on.
+    known = current | updates
+    if known.get("MAIL_DOMAIN") and (domain is not None or mail_domain is not None):
+        updates["MAIL_HOSTNAME"] = mail_hostname(
+            known.get("DOMAIN", ""), known["MAIL_DOMAIN"]
+        )
     if updates:
         write_env(path, updates)
 
