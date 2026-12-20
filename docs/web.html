@@ -161,11 +161,23 @@
           </li>
         </ul>
 
+        <h2>How pages load data</h2>
+        <p>
+          A page reads server data through TanStack Query, so loading, paging,
+          refreshing and retrying work the same on every page. My prints asks
+          the server for one page of the signed-in user's jobs at a time,
+          refreshes while the tab is visible, and refreshes again when a new
+          print is submitted, whether or not the submission worked. The server
+          decides which statuses a student sees; the page only shows them. The
+          list leaves out drafts, because a print that is still uploading looks the
+          same as one that was abandoned.
+        </p>
+
         <h2>Stubs to fill in</h2>
         <ul>
           <li>
-            <strong>My prints, Training, Help:</strong> title only, waiting for
-            their epics.
+            <strong>Training, Help:</strong> title only, waiting for their
+            epics.
           </li>
           <li>
             <strong>Home:</strong> the cards from the design are empty frames
@@ -209,7 +221,8 @@
             <dt>Output</dt>
             <dd>
               Copilot drafted this page from the implemented layout and routes;
-              Claude Code added the Signing in section and its diagram
+              Claude Code added the Signing in section and its diagram, and
+              the How pages load data section
             </dd>
             <dt>Data</dt>
             <dd>none</dd>

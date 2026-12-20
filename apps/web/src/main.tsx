@@ -1,4 +1,5 @@
 import { ThemeProvider } from '@armada/ui-kit';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { WebRouter } from './WebRouter';
@@ -9,6 +10,7 @@ import { setThemePreference, themePreference } from './lib/theme-preference';
 const container = document.getElementById('root');
 if (!container) throw new Error('Root element not found');
 const root = createRoot(container);
+const queryClient = new QueryClient();
 
 root.render(
   <React.StrictMode>
@@ -17,7 +19,9 @@ root.render(
       onPreferenceChange={setThemePreference}
     >
       <AuthProvider>
-        <WebRouter />
+        <QueryClientProvider client={queryClient}>
+          <WebRouter />
+        </QueryClientProvider>
       </AuthProvider>
     </ThemeProvider>
   </React.StrictMode>,
