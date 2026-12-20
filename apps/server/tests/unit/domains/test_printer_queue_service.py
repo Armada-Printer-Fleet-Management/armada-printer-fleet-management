@@ -1,7 +1,7 @@
 import pytest
 from core_domain.ddd import Page, RuleViolation
 from core_domain.ids import PrinterQueueId
-from core_domain.queue import PrinterQueue
+from core_domain.queue import GENERAL_QUEUE_ID, PrinterQueue
 
 from api.domains.queue.repository import PrinterQueueRepository
 from api.domains.queue.service import PAGE_SIZES, PrinterQueueService
@@ -83,3 +83,10 @@ async def test_the_oldest_accepting_queue_wins() -> None:
     )
 
     assert await open_queue(InMemoryPrinterQueueRepository([newer, older])) == older.id
+
+
+async def test_general_is_chosen_over_older_accepting_queues() -> None:
+    older = printer_queue(is_active=True, minutes=0)
+    general = printer_queue(is_active=True, minutes=5, printer_queue_id=GENERAL_QUEUE_ID)
+
+    assert await open_queue(InMemoryPrinterQueueRepository([older, general])) == GENERAL_QUEUE_ID

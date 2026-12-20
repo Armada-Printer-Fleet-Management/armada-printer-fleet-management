@@ -10,7 +10,12 @@ from core_domain.content_asset import File, FileType
 from core_domain.fleet import Printer, PrinterCapabilities, PrinterStatus
 from core_domain.ids import FileId, PrinterId, PrinterQueueId, PrintJobId, UserId
 from core_domain.print_job import PrintJob, PrintJobStatus
-from core_domain.queue import PrinterQueue
+from core_domain.queue import (
+    GENERAL_QUEUE_ID,
+    PrinterQueue,
+    PrinterQueueMembership,
+    PrinterQueueRole,
+)
 
 STUB_STUDENT_ID = UserId(UUID("00000000-0000-4000-8000-000000000100"))
 STUB_STAFF_ID = UserId(UUID("00000000-0000-4000-8000-000000000101"))
@@ -36,7 +41,10 @@ STUB_FINISHED_PRINTER_ID = PrinterId(UUID("00000000-0000-4000-8000-000000000304"
 STUB_OFFLINE_PRINTER_ID = PrinterId(UUID("00000000-0000-4000-8000-000000000305"))
 # The simulated printers report this one as faulted partway through any print.
 STUB_FAULTY_PRINTER_ID = PrinterId(UUID("00000000-0000-4000-8000-000000000306"))
-STUB_PRINTER_QUEUE_ID = PrinterQueueId(UUID("00000000-0000-4000-8000-000000000401"))
+# Every installation has General, not only development, so its ID lives in the queue domain.
+STUB_PRINTER_QUEUE_ID = GENERAL_QUEUE_ID
+STUB_CLUB_QUEUE_ID = PrinterQueueId(UUID("00000000-0000-4000-8000-000000000402"))
+STUB_INACTIVE_QUEUE_ID = PrinterQueueId(UUID("00000000-0000-4000-8000-000000000403"))
 STUB_FLEET_SECTION_ID = UUID("00000000-0000-4000-8000-000000000601")
 _STUB_TIME = datetime(2026, 10, 1, 9, 0, tzinfo=UTC)
 
@@ -159,7 +167,46 @@ def stub_files() -> list[File]:
 
 
 def stub_printer_queues() -> list[PrinterQueue]:
-    return [PrinterQueue(STUB_PRINTER_QUEUE_ID, "General", True, _STUB_TIME, _STUB_TIME)]
+    club_time, inactive_time = (_STUB_TIME + timedelta(minutes=minutes) for minutes in (1, 2))
+    return [
+        # As the migration adds it, so a seeded database and the in-memory queues agree.
+        PrinterQueue(
+            id=STUB_PRINTER_QUEUE_ID,
+            name="General",
+            type="general",
+            is_active=True,
+            requires_approval=True,
+            created_at=_STUB_TIME,
+            updated_at=_STUB_TIME,
+        ),
+        PrinterQueue(
+            id=STUB_CLUB_QUEUE_ID,
+            name="Robotics club",
+            type="club",
+            is_active=True,
+            requires_approval=False,
+            created_at=club_time,
+            updated_at=club_time,
+            description="Parts for the robotics club's projects",
+            user_id=STUB_ADMIN_ID,
+            max_jobs_per_user=3,
+            memberships=[
+                PrinterQueueMembership(STUB_STUDENT_ID, PrinterQueueRole.MEMBER),
+                PrinterQueueMembership(STUB_STAFF_ID, PrinterQueueRole.MANAGER),
+            ],
+        ),
+        PrinterQueue(
+            id=STUB_INACTIVE_QUEUE_ID,
+            name="Design course",
+            type="course",
+            is_active=False,
+            requires_approval=True,
+            created_at=inactive_time,
+            updated_at=inactive_time,
+            description="Closed until the course starts again",
+            user_id=STUB_STAFF_ID,
+        ),
+    ]
 
 
 # Real printer models with their published specifications, so slices of the development fleet are

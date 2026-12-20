@@ -9,7 +9,6 @@ from sqlalchemy.dialects.postgresql import insert
 from api.common.settings import database_url
 from api.infrastructure.dev_data import (
     STUB_FLEET_SECTION_ID,
-    STUB_STAFF_ID,
     stub_files,
     stub_fleet_sections,
     stub_print_jobs,
@@ -22,6 +21,7 @@ from api.infrastructure.enum_ids import (
     FILE_TYPE_IDS,
     FLEET_ACCESS_POLICY_STAFF_ONLY_ID,
     PRINT_JOB_STATUS_IDS,
+    PRINTER_QUEUE_ROLE_IDS,
     USER_ROLE_IDS,
     USER_STATUS_IDS,
 )
@@ -48,7 +48,27 @@ _users = _table(
 )
 _fleet_sections = _table("fleet_sections", "id", "name", "access_policy")
 _printer_queues = _table(
-    "printer_queues", "id", "name", "type", "user_id", "is_active", "requires_approval"
+    "printer_queues",
+    "id",
+    "name",
+    "type",
+    "description",
+    "user_id",
+    "is_active",
+    "max_jobs_per_user",
+    "requires_approval",
+    "join_code_hash",
+    "created_at",
+    "updated_at",
+)
+_printer_queue_memberships = _table(
+    "printer_queue_memberships",
+    "printer_queue_id",
+    "user_id",
+    "role",
+    "expires_at",
+    "created_at",
+    "updated_at",
 )
 _printers = _table(
     "printers", "id", "name", "fleet_section_id", "model", "external_printer_ref", "is_enabled"
@@ -119,12 +139,32 @@ def _printer_queue_rows() -> Rows:
         {
             "id": queue.id.value,
             "name": queue.name,
-            "type": "general",
-            "user_id": STUB_STAFF_ID.value,
+            "type": queue.type,
+            "description": queue.description,
+            "user_id": queue.user_id.value if queue.user_id else None,
             "is_active": queue.is_active,
-            "requires_approval": True,
+            "max_jobs_per_user": queue.max_jobs_per_user,
+            "requires_approval": queue.requires_approval,
+            "join_code_hash": queue.join_code_hash,
+            "created_at": queue.created_at,
+            "updated_at": queue.updated_at,
         }
         for queue in stub_printer_queues()
+    ]
+
+
+def _printer_queue_membership_rows() -> Rows:
+    return [
+        {
+            "printer_queue_id": queue.id.value,
+            "user_id": membership.user_id.value,
+            "role": PRINTER_QUEUE_ROLE_IDS[membership.role],
+            "expires_at": membership.expires_at,
+            "created_at": queue.created_at,
+            "updated_at": queue.updated_at,
+        }
+        for queue in stub_printer_queues()
+        for membership in queue.memberships
     ]
 
 
@@ -191,6 +231,7 @@ SEED: list[tuple[sa.TableClause, Rows]] = [
     (_users, _user_rows()),
     (_fleet_sections, _fleet_section_rows()),
     (_printer_queues, _printer_queue_rows()),
+    (_printer_queue_memberships, _printer_queue_membership_rows()),
     (_printers, _printer_rows()),
     (_printer_capabilities, _printer_capability_rows()),
     (_files, _file_rows()),

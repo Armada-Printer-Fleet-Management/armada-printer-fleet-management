@@ -26,4 +26,4 @@ def printer_queue(
     """A queue created minutes after NOW, so tests can order queues by age."""
     created = NOW + timedelta(minutes=minutes)
     queue_id = PrinterQueueId.new() if printer_queue_id is None else printer_queue_id
-    return PrinterQueue(queue_id, "Queue", is_active, created, created)
+    return PrinterQueue(queue_id, "Queue", "general", is_active, True, created, created)

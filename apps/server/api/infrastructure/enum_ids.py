@@ -9,6 +9,7 @@ from core_domain.auth import UserRole, UserStatus
 from core_domain.content_asset import FileType
 from core_domain.legal import LegalDocumentKind
 from core_domain.print_job import PrintJobStatus
+from core_domain.queue import PrinterQueueRole
 
 PRINT_JOB_STATUS_IDS: dict[PrintJobStatus, UUID] = {
     PrintJobStatus.DRAFT: UUID("2c5216d8-6fe3-4a53-b079-a09029538dc7"),
@@ -47,6 +48,11 @@ USER_STATUS_IDS: dict[UserStatus, UUID] = {
     UserStatus.ACTIVE: UUID("fcbfe76e-3ec2-468e-b0b4-4c61a3045622"),
     UserStatus.SUSPENDED: UUID("e83cf637-31af-4307-b795-4cde61418054"),
     UserStatus.DELETED: UUID("b3598fd2-e125-43ab-9d41-350b327557dd"),
+}
+
+PRINTER_QUEUE_ROLE_IDS: dict[PrinterQueueRole, UUID] = {
+    PrinterQueueRole.MEMBER: UUID("9d2e4b77-15d0-4da2-83b0-66e06324b663"),
+    PrinterQueueRole.MANAGER: UUID("ef2bbad2-40e6-48c3-a8c1-9a5e5d60da31"),
 }
 
 # Members the dev seed and the SQL repositories need whose enums are not in packages/proto yet.

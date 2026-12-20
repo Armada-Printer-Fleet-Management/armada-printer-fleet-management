@@ -22,7 +22,8 @@ from tests.samples import NOW
 
 def test_list_printer_queues_returns_the_open_queue(client: TestClient) -> None:
     response = client.post(f"{API_PREFIX}/server.v1.PrinterQueueService/ListPrinterQueues", json={})
-    assert response.json()["printerQueues"][0]["id"] == id_json(STUB_PRINTER_QUEUE_ID)
+    listed = [queue["id"] for queue in response.json()["printerQueues"]]
+    assert id_json(STUB_PRINTER_QUEUE_ID) in listed
 
 
 def ready(client: TestClient, printer_id: object) -> Response:

@@ -6,6 +6,7 @@ from uuid import UUID
 from core_domain.auth import UserRole, UserStatus
 from core_domain.content_asset import FileType
 from core_domain.print_job import PrintJobStatus
+from core_domain.queue import PrinterQueueRole
 
 from api.infrastructure import enum_ids
 from api.infrastructure.enum_ids import (
@@ -13,6 +14,7 @@ from api.infrastructure.enum_ids import (
     FILE_TYPE_IDS,
     FLEET_ACCESS_POLICY_STAFF_ONLY_ID,
     PRINT_JOB_STATUS_IDS,
+    PRINTER_QUEUE_ROLE_IDS,
     USER_ROLE_IDS,
     USER_STATUS_IDS,
 )
@@ -36,6 +38,7 @@ def test_every_domain_enum_member_has_a_stored_id() -> None:
         (FileType, FILE_TYPE_IDS),
         (UserRole, USER_ROLE_IDS),
         (UserStatus, USER_STATUS_IDS),
+        (PrinterQueueRole, PRINTER_QUEUE_ROLE_IDS),
     ]
     for enum, ids in maps:
         assert set(ids) == set(enum)

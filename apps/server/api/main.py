@@ -30,7 +30,6 @@ from api.infrastructure.content_asset.file_store_settings import FileStoreSettin
 from api.infrastructure.dev_data import (
     STUB_FAULTY_PRINTER_ID,
     stub_idle_printers,
-    stub_printer_queues,
     stub_printers,
 )
 from api.infrastructure.file_sql import SqlFileRepository
@@ -43,7 +42,7 @@ from api.infrastructure.fleet.printer_server_printers import PrinterServerPrinte
 from api.infrastructure.fleet.simulated_printer_server_plugin import SimulatedPrinterServerPlugin
 from api.infrastructure.postgres_database import PostgresDatabase
 from api.infrastructure.print_job_sql import SqlPrintJobRepository
-from api.infrastructure.printer_queue_memory import InMemoryPrinterQueueRepository
+from api.infrastructure.printer_queue_sql import SqlPrinterQueueRepository
 from api.infrastructure.slice_profile_stub import StubSliceProfiles
 from api.infrastructure.user_sql import SqlUserRepository
 from api.plugins import build_file_store, build_identity_directory, build_token_verifier
@@ -90,9 +89,7 @@ def production_parts() -> AppParts:
         faulty_printer_ids=[STUB_FAULTY_PRINTER_ID],
     )
     printer_service = PrinterService(PrinterServerPrinters(printer_server), printer_server, clock)
-    printer_queue_service = PrinterQueueService(
-        InMemoryPrinterQueueRepository(stub_printer_queues())
-    )
+    printer_queue_service = PrinterQueueService(SqlPrinterQueueRepository(database))
 
     user_service = UserService(SqlUserRepository(database), accounts, clock)
     printer_poller = PrinterPoller(printer_service, print_job_service, timedelta(seconds=1))
