@@ -19,6 +19,25 @@ accessibility rules checked on every push. **Read it before writing UI** in `app
   `data-theme` on `<html>`; never pick a colour in code by checking the theme.
 - **Names carry the pairing:** text on a fill `x` is `x-foreground`, and its hover is `x-hover`.
 
+## Loading skeletons
+
+A skeleton that no longer matches what replaces it makes the page jump when the content arrives.
+**Whenever you add or change a component or page, check every skeleton associated with it in the
+same change**, and check the component when you change its skeleton.
+
+- **Find them:** search for `Skeleton` in the file, in every page that uses the component, and in
+  the component's own folder. Hand-built ones count, not only those from this package.
+- **Share, never copy.** Build the skeleton from the real parts, so a change reaches both: the same
+  `TableCell`, the same `useTableColumns` object, the page size as `rows`. A size written twice
+  drifts.
+- **Count what arrives with the content.** A paging bar or heading that appears only after loading
+  pushes the rest down. Keep the real one in place with `invisible` while loading.
+- **Measure it in a browser.** Compare the skeleton with the loaded view at a wide and a narrow
+  window: position, column widths, row height and row count. jsdom lays nothing out, so passing
+  tests are not evidence.
+- **Say what you found** when you hand the work over: which skeletons you checked, and any you
+  could not check in a browser.
+
 ## Accessibility: WCAG AA
 
 `python scripts/check_ui_theme.py` runs in the pre-push hook and CI. It fails on literal colours

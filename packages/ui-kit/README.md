@@ -69,6 +69,30 @@ function Example() {
 }
 ```
 
+For a table whose columns keep their width from page to page, and can be resized, describe them once
+and give the same object to the table and its skeleton. Hold it in the component that outlives both:
+
+```tsx
+import { Table, TableBody, TableColumnHeader, TableSkeleton, useTableColumns } from '@armada/ui-kit';
+
+// width is a share of the table; minWidth is in pixels.
+const COLUMNS = [
+  { id: 'name', label: 'Name', width: 40, minWidth: 120 },
+  { id: 'email', label: 'Email', width: 60, minWidth: 160 },
+];
+
+function People({ rows }: { rows?: React.ReactNode }) {
+  const columns = useTableColumns(COLUMNS);
+  if (!rows) return <TableSkeleton columns={columns} label="Loading people" />;
+  return (
+    <Table aria-label="People" columns={columns}>
+      <TableColumnHeader />
+      <TableBody>{rows}</TableBody>
+    </Table>
+  );
+}
+```
+
 The applications import `@armada/ui-kit/styles.css` after Tailwind and declare the workspace
 dependency as `"@armada/ui-kit": "workspace:*"`.
 
