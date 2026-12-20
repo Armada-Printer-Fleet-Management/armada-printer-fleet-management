@@ -16,7 +16,7 @@ below and in the repository.
 
 **Which checkout:** if this skill was given a path, it is the checkout to review (such as a
 `/review-branch` worktree). Pass `--repo <path>` before the subcommand on every
-`scripts/ddd_verdict.py` call below, and read files under that path. With no path, review the
+`scripts/review_verdict.py --review ddd` call below, and read files under that path. With no path, review the
 current checkout.
 
 **Preview mode:** if the arguments include `--preview`, the review covers uncommitted work in
@@ -31,7 +31,7 @@ read tests, or run the test suite.
 ## 1. Scope
 
 ```bash
-python scripts/ddd_verdict.py scope
+python scripts/review_verdict.py --review ddd scope
 ```
 
 It prints the base, HEAD's tree, every source file changed since the base (tests and generated
@@ -58,7 +58,7 @@ Read only these, by section:
 ## 3. Read the diff
 
 ```bash
-python scripts/ddd_verdict.py diff
+python scripts/review_verdict.py --review ddd diff
 ```
 
 ## 4. Judge it
@@ -85,7 +85,8 @@ Each finding has a severity:
 
 - **violation**: the diff breaks one of the rules above, and you can point at the line. Any
   violation fails the push, so only use it when you are sure.
-- **warning**: a likely problem, a smell, or a violation you are not sure about. Warnings never block.
+- **warning**: a likely problem, a smell, or a violation you are not sure about. A warning costs
+  points but blocks only when enough of them push the score below 80 (five warnings).
 
 Then score the change from 0 to 100 for how well it follows the architecture. Start at 100,
 subtract 25 per violation and 5 per warning, and never go below 0. Give your confidence in the
@@ -94,10 +95,10 @@ review from 0 to 1, lower when the diff depends on code you did not read.
 ## 5. Record the verdict
 
 Pipe exactly this JSON shape into the recorder. `line` may be `null`. The recorder derives pass or
-fail from the severities, so do not include a verdict field.
+fail, so do not include a verdict field: any violation, or a score below 80, fails.
 
 ```bash
-python scripts/ddd_verdict.py record <<'EOF'
+python scripts/review_verdict.py --review ddd record <<'EOF'
 {
   "score": 85,
   "confidence": 0.8,
