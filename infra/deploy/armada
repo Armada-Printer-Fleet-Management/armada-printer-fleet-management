@@ -945,8 +945,10 @@ cmd_mail() {
       valid_email "$1" || not_valid "$1" "email address" "Use one like name@example.com."
       mail_set_up || die "Mail is not set up. Turn it on with: armada config mail-domain <domain>"
       # On the stack's network, so it uses the same TLS port, CA and login check a real client does.
-      docker run --rm --network armada_default --entrypoint mail-send-test \
-        -e "MAIL_CLI_PASSWORD=$(setting MAIL_CLI_PASSWORD)" -v "$(mail_dir)/clients:/clients:ro" \
+      # The password reaches docker through its environment, so it never shows in the process list.
+      MAIL_CLI_PASSWORD=$(setting MAIL_CLI_PASSWORD) \
+        docker run --rm --network armada_default --entrypoint mail-send-test \
+        -e MAIL_CLI_PASSWORD -v "$(mail_dir)/clients:/clients:ro" \
         "$(image_ref armada-mail "$(installed_version)")" "$1" "$(setting MAIL_FROM)" ||
         die "The mail server did not accept the test email. See: armada logs postfix"
       if [ "$(setting MAIL_SEND_MODE hold)" = hold ]; then

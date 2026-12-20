@@ -62,6 +62,27 @@ class MailSettingsTests(unittest.TestCase):
         self.assertRegex(first["MAIL_SERVER_PASSWORD"], r"^[0-9a-f]{64}$")
         self.assertNotEqual(first["MAIL_SERVER_PASSWORD"], first["MAIL_CLI_PASSWORD"])
 
+    def hostname(self, domain: str | None, mail_domain: str | None) -> str | None:
+        env = compose_run.prepare_env("deploy", domain, "ops@example.com", mail_domain)
+        return compose_run.read_env(env).get("MAIL_HOSTNAME")
+
+    def test_the_mail_server_greets_with_the_site_domain(self) -> None:
+        self.assertEqual(
+            self.hostname("armada.example.test", "mail.example.test"),
+            "armada.example.test",
+        )
+
+    def test_a_site_on_a_bare_port_greets_with_the_mail_domain(self) -> None:
+        self.assertEqual(self.hostname(":80", "mail.example.test"), "mail.example.test")
+
+    def test_the_greeting_follows_a_change_of_site_domain(self) -> None:
+        self.hostname("armada.example.test", "mail.example.test")
+
+        self.assertEqual(self.hostname("new.example.test", None), "new.example.test")
+
+    def test_no_greeting_is_set_while_mail_is_off(self) -> None:
+        self.assertIsNone(self.hostname("armada.example.test", None))
+
 
 if __name__ == "__main__":
     unittest.main()

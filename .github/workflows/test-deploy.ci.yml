@@ -657,10 +657,20 @@ jobs:
           [ "$before" = "$after" ] || { echo "::error::armada mail setup changed existing mail files"; exit 1; }
           echo "::endgroup::"
 
-          echo "::group::The test email is accepted over 465 and held"
-          out=$(armada mail test someone@example.invalid)
+          echo "::group::The test email is accepted over 465 and held, its password off every command line"
+          # A docker first on PATH records every argument armada passes, then runs the real one.
+          shim=$(mktemp -d)
+          printf '#!/bin/sh\nprintf "%%s\\n" "$@" >> "%s/argv"\nexec "%s" "$@"\n' "$shim" "$(command -v docker)" > "$shim/docker"
+          chmod +x "$shim/docker"
+          out=$(PATH="$shim:$PATH" armada mail test someone@example.invalid)
           echo "$out"
           grep -qF "Accepted, and held" <<< "$out"
+          grep -qF -- "--entrypoint" "$shim/argv" || { echo "::error::The docker shim saw no docker run"; exit 1; }
+          if grep -qF "$(grep ^MAIL_CLI_PASSWORD= /opt/armada/.env | cut -d= -f2)" "$shim/argv"; then
+            echo "::error::armada mail test put the mail password on docker's command line"
+            exit 1
+          fi
+          rm -rf "$shim"
           queue=$(docker exec armada-postfix-1 postqueue -p)
           echo "$queue"
           # postqueue marks held mail with a ! after its queue ID.
