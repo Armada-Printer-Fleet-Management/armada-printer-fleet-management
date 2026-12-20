@@ -19,6 +19,7 @@ jobs:
           - plugins/s3-file-store
           - plugins/auth-oidc
           - plugins/identity-keycloak
+          - plugins/email-smtp
     runs-on: ubuntu-latest
     defaults:
       run:
