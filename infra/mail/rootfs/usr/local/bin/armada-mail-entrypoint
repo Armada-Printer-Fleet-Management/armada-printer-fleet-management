@@ -1,0 +1,160 @@
+#!/usr/bin/env bash
+# Starts the mail server, or waits quietly when mail is not enabled. Docker's init (compose
+# `init: true`) is process 1; this script starts syslogd (OpenDKIM logs only through syslog),
+# OpenDKIM, Dovecot and Postfix, and exits as soon as any of them stops, so `restart: always`
+# restarts the container and Docker counts the failure.
+#
+# Settings come from the environment:
+#   MAIL_DOMAIN           the sending domain; empty means mail is not enabled
+#   MAIL_HOSTNAME         the name Postfix greets with; must match the machine's reverse DNS
+#   MAIL_FROM             the address mail is sent from
+#   MAIL_REPORTS_ADDRESS  the return address whose delivery reports go into the Maildir
+#   MAIL_SEND_MODE        deliver, or hold to keep mail queued and send nothing
+# and files from /etc/armada-mail, which armada writes on the host: tls/, dkim/, dovecot-passwd.
+set -euo pipefail
+
+CONFIG=/etc/armada-mail
+RUN=/run/armada-mail
+SELECTOR=armada
+
+log() { printf 'armada-mail: %s\n' "$*"; }
+fail() {
+  log "$*" >&2
+  exit 1
+}
+
+mkdir -p "$RUN"
+
+# Idle and healthy, so a stack whose mail is off, or not set up yet, still starts and updates.
+idle() {
+  touch "$RUN/off"
+  log "$1"
+  trap 'exit 0' TERM INT
+  sleep infinity &
+  wait $!
+  exit 0
+}
+
+[ -n "${MAIL_DOMAIN:-}" ] || idle "mail is not enabled; enable it with: armada config mail-domain <domain>"
+for file in tls/cert.pem tls/key.pem "dkim/$SELECTOR.private" dovecot-passwd; do
+  # install.sh records the mail domain before the first version is pulled, so the files come after.
+  [ -s "$CONFIG/$file" ] || idle "mail is enabled for $MAIL_DOMAIN but not set up yet ($CONFIG/$file is missing); run: armada mail setup"
+done
+rm -f "$RUN/off"
+
+hostname=${MAIL_HOSTNAME:-$MAIL_DOMAIN}
+from=${MAIL_FROM:-noreply@$MAIL_DOMAIN}
+reports=${MAIL_REPORTS_ADDRESS:-delivery-reports@$MAIL_DOMAIN}
+mode=${MAIL_SEND_MODE:-hold}
+case "$mode" in
+  deliver | hold) ;;
+  *) fail "MAIL_SEND_MODE must be deliver or hold, not '$mode'" ;;
+esac
+
+# The mount is read-only and owned by the host's root, so each daemon gets its own copy with the
+# owner it needs.
+install -d -m 0755 "$RUN/tls"
+install -m 0644 "$CONFIG/tls/cert.pem" "$RUN/tls/cert.pem"
+install -m 0600 "$CONFIG/tls/key.pem" "$RUN/tls/key.pem"
+install -d -m 0750 -o opendkim -g opendkim "$RUN/dkim"
+install -m 0600 -o opendkim -g opendkim "$CONFIG/dkim/$SELECTOR.private" "$RUN/dkim/$SELECTOR.private"
+install -m 0640 -o root -g dovecot "$CONFIG/dovecot-passwd" "$RUN/dovecot-passwd"
+
+# ── Postfix ──────────────────────────────────────────────────────────────────────────────────────
+
+postconf -e "myhostname=$hostname" "mydomain=$MAIL_DOMAIN" "myorigin=$MAIL_DOMAIN"
+# Postmaster notices would otherwise go out to the domain's own mail server.
+postconf -e "bounce_notice_recipient=$from" "2bounce_notice_recipient=$from" \
+  "delay_notice_recipient=$from" "error_notice_recipient=$from"
+
+# Who may send as which address: the server returns mail to the reports address, so its delivery
+# reports come back here; every other client sends as the from address.
+printf '%s server\n%s cli\n' "$reports" "$from" >/etc/postfix/sender_logins
+printf '%s REJECT This address receives only delivery reports\n' "$reports" >/etc/postfix/reports_recipient
+printf '%s virtual:\n%s discard:\n' "$reports" "$from" >/etc/postfix/transport
+printf '%s reports/\n' "$reports" >/etc/postfix/reports_mailbox
+
+# hold keeps every accepted message in the hold queue, where it is logged and never sent.
+if [ "$mode" = hold ]; then
+  postconf -e "smtpd_end_of_data_restrictions=check_client_access static:HOLD"
+else
+  postconf -e "smtpd_end_of_data_restrictions="
+fi
+
+# Test-only: the mail test suite mounts this to route test domains to its own recipient servers
+# and shorten the queue's timers. A real installation never has it.
+if [ -s "$CONFIG/test/postconf" ]; then
+  log "applying test settings from $CONFIG/test/postconf"
+  grep -vE '^\s*(#|$)' "$CONFIG/test/postconf" | while IFS= read -r line; do postconf -e "$line"; done
+fi
+
+install -d -m 0700 -o armada-reports -g armada-reports /var/mail/reports
+postfix check
+
+# ── OpenDKIM ─────────────────────────────────────────────────────────────────────────────────────
+
+install -d -m 0750 -o opendkim -g postfix /var/spool/postfix/opendkim
+# Only logged-in clients can submit, so every message reaching the milter is ours to sign.
+cat >"$RUN/opendkim.conf" <<EOF
+Mode s
+Syslog yes
+SyslogSuccess yes
+Socket local:/var/spool/postfix/opendkim/opendkim.sock
+UMask 007
+UserID opendkim:postfix
+Domain $MAIL_DOMAIN
+Selector $SELECTOR
+KeyFile $RUN/dkim/$SELECTOR.private
+Canonicalization relaxed/simple
+OversignHeaders From
+InternalHosts 0.0.0.0/0
+EOF
+
+# ── start, and stop when any one stops ───────────────────────────────────────────────────────────
+
+pids=()
+shutting_down=false
+
+stop_all() {
+  local stopper waited=0
+  shutting_down=true
+  log "stopping"
+  # Postfix first, so nothing is half-written to the queue while the others go. It lets running
+  # deliveries finish; one stuck on a slow recipient's server is cut off before compose's
+  # stop_grace_period runs out. Queued mail is safe either way.
+  postfix stop >/dev/null 2>&1 &
+  stopper=$!
+  while kill -0 "$stopper" 2>/dev/null && [ "$waited" -lt 20 ]; do
+    sleep 1
+    waited=$((waited + 1))
+  done
+  if kill -0 "$stopper" 2>/dev/null; then
+    log "Postfix did not stop within 20 seconds, so its deliveries in progress were cut off"
+    postfix abort >/dev/null 2>&1 || true
+  fi
+  kill "${pids[@]}" 2>/dev/null || true
+  wait "${pids[@]}" 2>/dev/null || true
+}
+trap 'stop_all; exit 0' TERM INT
+
+busybox syslogd -n -O - &
+pids+=($!)
+echo $! >"$RUN/syslogd.pid"
+opendkim -f -x "$RUN/opendkim.conf" &
+pids+=($!)
+echo $! >"$RUN/opendkim.pid"
+dovecot -F &
+pids+=($!)
+echo $! >"$RUN/dovecot.pid"
+postfix start-fg &
+pids+=($!)
+echo $! >"$RUN/postfix.pid"
+
+log "started for $MAIL_DOMAIN as $hostname, sending mode $mode"
+
+status=0
+wait -n -p ended "${pids[@]}" || status=$?
+$shutting_down && exit 0
+log "a mail process (pid ${ended:-unknown}) stopped with status $status; stopping the container so it restarts"
+stop_all
+exit 1

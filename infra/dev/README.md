@@ -17,9 +17,11 @@ python scripts/compose_run.py dev down     # stop it; the databases and stored f
 | `garage-s3-storage` | `http://localhost:3900` | S3 API, bucket name `armada` |
 | `keycloak` | `http://localhost:5174/auth` | Identity provider, realm `armada`. Also published at `localhost:8080` for debugging |
 | `keycloak-db` | not published | Keycloak's own Postgres 17, user and database name `keycloak` |
+| `mailpit` | `http://localhost:8025` | Catches every email the stack sends, and shows it here. SMTP at `localhost:1025` needs TLS from the first byte and the login `server` / `MAIL_SERVER_PASSWORD`, like the deploy stack's mail server |
+| `mail-dev-cert` | not published | Runs once and exits: creates Mailpit's CA, certificate and login in the `mail_dev_tls` volume on first start, and keeps them after |
 
 Every port is bound to localhost, so nothing is reachable from the network. The settings,
-including the generated Postgres password, Garage keys and Keycloak passwords, are in
+including the generated Postgres password, Garage keys, Keycloak passwords and mail login, are in
 `config/compose.dev.env`; see `config/compose.dev.example.env`. If a Postgres installed natively
 on your machine already holds 5432, set `DB_PORT` there.
 

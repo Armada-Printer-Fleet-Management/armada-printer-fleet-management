@@ -1,0 +1,3 @@
+# Findings gitleaks reports that are not secrets, one fingerprint per line.
+# A password hashing scheme name, not a password.
+infra/mail/rootfs/etc/dovecot/dovecot.conf:generic-api-key:19

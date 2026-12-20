@@ -5,6 +5,7 @@
 #   sudo bash install.sh [--domain <name>] [--admin-email <address>]
 #                        [--update-policy notify|auto|off] [--update-window HH:MM-HH:MM]
 #                        [--update-interval <time span>] [--version <version>|latest]
+#                        [--mail-domain <domain>]
 #                        [--track production|staging|testing] [--non-interactive]
 #
 # Each option answers one question in advance; anything not given is asked, unless
@@ -46,11 +47,14 @@ Installs Armada on a Linux machine that already has Docker. Run it once, as root
   sudo bash install.sh [--domain <name>] [--admin-email <address>]
                        [--update-policy notify|auto|off] [--update-window HH:MM-HH:MM]
                        [--update-interval <time span>] [--version <version>|latest]
-                       [--non-interactive]
+                       [--mail-domain <domain>] [--non-interactive]
 
 Each option answers one question in advance; anything not given is asked, unless
 --non-interactive is set, which makes a missing answer an error. Running it again on an
 installed machine keeps its generated passwords, so a reinstall finds its data.
+
+  --mail-domain <domain>      Send email from this domain. Optional; with --non-interactive and
+                              no --mail-domain, email stays off.
 
   --version <version>|latest  The version to install: this installer's own, $RELEASE_VERSION,
                               unless another is given. latest is the newest available.
@@ -73,7 +77,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --version) version=${2:?--version needs a value}; shift ;;
     --track) track=${2:?--track needs a value}; shift ;;
-    --domain | --admin-email | --update-policy | --update-interval)
+    --domain | --admin-email | --update-policy | --update-interval | --mail-domain)
       settings+=("$1" "${2:?$1 needs a value}"); shift ;;
     --update-window) settings+=("$1" "${2-}"); shift ;;
     --non-interactive) settings+=("$1") ;;
@@ -221,6 +225,12 @@ set_kv IMAGE_SUFFIX "$image_suffix"
 "$BIN" reconfigure --install ${settings[@]+"${settings[@]}"}
 echo
 "$BIN" update "$version" || die "Armada did not start. See: armada logs"
+# The mail keys and certificate are made with the mail image, which only the update pulls. A
+# failure leaves Armada running, with mail waiting to be set up.
+if [ -n "$("$BIN" config mail-domain)" ]; then
+  echo
+  "$BIN" mail setup || echo "Email is not set up yet. Try again with: armada mail setup" >&2
+fi
 # An older version than the newest is replaced by automatic updates at the next check; this says
 # so, and records what is available for armada status.
 if [ "$("$BIN" config update-policy)" != off ]; then

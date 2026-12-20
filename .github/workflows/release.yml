@@ -69,7 +69,7 @@ jobs:
             testing-to-staging) from=testing ;;
             staging-to-production) from=staging ;;
           esac
-          for name in armada-server armada-web armada-release; do
+          for name in armada-server armada-web armada-mail armada-release; do
             repo="ghcr.io/$owner/$name-preview"
             if ! inspect=$(docker buildx imagetools inspect "$repo:$from"); then
               echo "::error::Nothing is on :$from yet"; exit 1
@@ -81,7 +81,7 @@ jobs:
             if [ "$name" = armada-server ]; then server="$repo@$digest"; fi
           done
 
-          # All three images come from one build, so the server's label gives the commit for each.
+          # All the images come from one build, so the server's label gives the commit for each.
           docker pull -q "$server" > /dev/null
           commit=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$server")
           if [ -z "$commit" ] || ! git cat-file -e "$commit^{commit}" 2> /dev/null; then
@@ -142,8 +142,8 @@ jobs:
           echo "Promoting as $tag to :$pointer"
 
       # Each image is tagged before any pointer moves, as deploy.yml does. A candidate stays in the
-      # private packages. Production copies only server and web into the public packages, which
-      # nothing else writes to; its release files go to the GitHub release instead.
+      # private packages. Production copies only server, web and mail into the public packages,
+      # which nothing else writes to; its release files go to the GitHub release instead.
       - name: Tag the images and move the pointer
         if: ${{ !inputs.dry_run }}
         env:
@@ -152,6 +152,7 @@ jobs:
           POINTER: ${{ steps.plan.outputs.pointer }}
           SERVER: ${{ steps.source.outputs.server }}
           WEB: ${{ steps.source.outputs.web }}
+          MAIL: ${{ steps.source.outputs.mail }}
           RELEASE: ${{ steps.source.outputs.release }}
         shell: bash
         run: |
@@ -160,10 +161,10 @@ jobs:
           # copies deploy.yml's index as it is, so every name shares its digest and the description
           # annotation GHCR shows comes with it.
           if [ "$POINTER" = production ]; then
-            images=("armada-server=$SERVER" "armada-web=$WEB")
+            images=("armada-server=$SERVER" "armada-web=$WEB" "armada-mail=$MAIL")
             suffix=""
           else
-            images=("armada-server=$SERVER" "armada-web=$WEB" "armada-release=$RELEASE")
+            images=("armada-server=$SERVER" "armada-web=$WEB" "armada-mail=$MAIL" "armada-release=$RELEASE")
             suffix=-preview
           fi
           for name in "$TAG" "$POINTER"; do

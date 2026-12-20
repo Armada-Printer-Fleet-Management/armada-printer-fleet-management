@@ -31,22 +31,24 @@ Images are built once and then promoted: moving a site to a new environment move
 an image that already exists, and never rebuilds it. There are three pointers, one per
 environment: `:testing`, `:staging` and `:production`.
 
-### Two channels, five packages
+### Two channels, seven packages
 
 Testing and staging builds are unstable and stay private; production versions are public. GHCR
 sets visibility per package, never per tag, so the two live in different packages:
 
 | Channel | Tracks | Packages | Visibility |
 |---|---|---|---|
-| Preview | testing, staging | `armada-server-preview`, `armada-web-preview`, `armada-release-preview` | private |
-| Release | production | `armada-server`, `armada-web` | public |
+| Preview | testing, staging | `armada-server-preview`, `armada-web-preview`, `armada-mail-preview`, `armada-release-preview` | private |
+| Release | production | `armada-server`, `armada-web`, `armada-mail` | public |
 
 Only staging to production writes to the public packages. **Making a package public cannot be
 undone**, and everything ever pushed to it becomes pullable, so nothing unstable may be pushed or
-tagged there, even briefly.
+tagged there, even briefly. GHCR creates a package private, so a new public package is made
+public by hand once, after its first production promotion; until then, production installs cannot
+pull it.
 
 A preview build's release files (installer, `armada`, `compose.yaml`, `garage.toml`,
-`armada-realm.json`, the timer)
+`armada-realm.json`, the timers)
 travel in its `armada-release-preview` image, because a GitHub release cannot be private.
 Production's are attached to its GitHub release.
 
@@ -260,6 +262,9 @@ again.
 | `update-policy` | `notify` (the default) records that a version is available, `auto` installs it, `off` never checks |
 | `update-window` | For `auto`: only install between these times, e.g. `02:00-05:00`. Empty means any time |
 | `update-interval` | How often the timer checks, e.g. `6h` (the default) or `5min` |
+| `mail-domain` | Turns email on, sent from this domain (see _Email_, below). Empty until set |
+| `mail-from`, `mail-reports-address` | The address email is from, and the return address delivery reports come back to. Both must be in the mail domain |
+| `mail-send-mode` | `hold` (the default) keeps mail on the machine without sending it; `deliver` sends it |
 
 A machine follows its pointer down as well as up: if a pointer is moved back, automatic updates
 move back with it. A rollback pauses automatic updates for the version rolled back from, until the
@@ -290,8 +295,9 @@ The update window is in the machine's own time zone, and `armada status` shows t
 Ubuntu servers default to UTC; set the zone once with `sudo timedatectl set-timezone <zone>`.
 
 On the machine: settings and generated passwords are in `/opt/armada/.env` (readable by root
-only), each installed version's files are in `/opt/armada/releases/`, and the timer is
-`armada-update.timer`.
+only), each installed version's files are in `/opt/armada/releases/`, mail's keys and certificates
+are in `/opt/armada/mail/`, and the timers are `armada-update.timer` and, once mail is on,
+`armada-mail-cert.timer`.
 
 `.github/workflows/test-deploy.ci.yml` lints these scripts with shellcheck and, against a local
 registry, runs a whole install, update, rollback, failed update, uninstall and reinstall through
@@ -316,10 +322,47 @@ command-line admin tool needs no tunnel:
 The realm file is also read only on first start, so a later change to it does not reach a
 machine that already has the realm.
 
+### Email
+
+Armada sends email through its own send-only mail server, the `postfix` service. It is off until
+turned on, and an update leaves it off, so a machine updated by an older `armada` keeps working.
+
+```
+sudo armada config mail-domain armada.example.com
+```
+
+That creates, under `/opt/armada/mail/`, a private CA, the mail server's certificate (a year,
+renewed with 30 days left by `armada-mail-cert.timer`), a DKIM key and the mail logins (stored only
+as hashes), then prints the DNS records the domain needs. The CA's key stays on the host and is
+never mounted into a running container. Mail starts **held**: accepted and kept, never sent. Once
+the records are published:
+
+```
+sudo armada mail test you@example.com      # sends one email through the whole path
+sudo armada config mail-send-mode deliver
+```
+
+| Command | What it does |
+|---|---|
+| `armada mail dns` | Prints the records again: A and reverse DNS for the machine, SPF, DKIM and DMARC |
+| `armada mail test <address>` | Sends a test email over the TLS submission port, as a real client does |
+| `armada mail setup` | Creates anything mail is missing, keeping what exists; `install.sh` runs it |
+| `armada mail renew-certificate` | Renews the certificate if it expires within 30 days; the timer runs it daily |
+| `armada mail replace-ca` | A new CA and certificate, after asking; the mail server and the application server restart to use them |
+
+The site's network must allow outbound connections to port 25, and whoever runs it must set the
+machine's reverse DNS to the name `armada mail dns` prints, or recipients will refuse the mail.
+Nothing listens on port 25: the mail server only sends, and is reachable only inside the stack on
+port 465, with TLS from the first byte and a login. Delivery to recipients is TLS-only, so mail to
+a server without TLS waits and is returned after four hours. The image is built from
+`infra/mail/`, and `bash infra/mail/test/run.sh` is its test suite. How it fits together:
+`docs/mail-server.html`.
+
 ## Running it locally
 
-`python scripts/compose_run.py deploy` builds both deploy images locally, tags them with the
-names `compose.yaml` expects, and starts the stack. Settings, including
+`python scripts/compose_run.py deploy` builds the deploy images locally, tags them with the
+names `compose.yaml` expects, and starts the stack. Mail is off unless `--mail-domain <domain>` is
+given; then it is set up, held, under `config/mail.deploy/`. Settings, including
 generated secrets, are in `config/compose.deploy.env`; see `config/compose.deploy.example.env`.
 For local testing, `--domain :80` serves plain HTTP with no certificate, so the admin email is
 not used and any address works. A real domain gets an HTTPS certificate, and the email becomes

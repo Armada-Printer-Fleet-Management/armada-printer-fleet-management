@@ -38,5 +38,30 @@ class DevUserPasswordTests(unittest.TestCase):
         self.assertNotIn("DEV_USER_PASSWORD", deploy)
 
 
+class MailSettingsTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory()
+        self.config = mock.patch.object(compose_run, "CONFIG", Path(self.temp.name))
+        self.config.start()
+
+    def tearDown(self) -> None:
+        self.config.stop()
+        self.temp.cleanup()
+
+    def test_mail_values_are_generated_once_and_kept_on_every_later_run(self) -> None:
+        first = compose_run.read_env(
+            compose_run.prepare_env("deploy", ":80", "ops@example.com")
+        )
+        second = compose_run.read_env(
+            compose_run.prepare_env("deploy", None, None, "mail.example.test")
+        )
+
+        for key in ("MAIL_SERVER_PASSWORD", "MAIL_CLI_PASSWORD", "MAIL_DIR"):
+            self.assertTrue(first.get(key), f"{key} was not generated")
+            self.assertEqual(second.get(key), first.get(key), f"{key} changed")
+        self.assertRegex(first["MAIL_SERVER_PASSWORD"], r"^[0-9a-f]{64}$")
+        self.assertNotEqual(first["MAIL_SERVER_PASSWORD"], first["MAIL_CLI_PASSWORD"])
+
+
 if __name__ == "__main__":
     unittest.main()
