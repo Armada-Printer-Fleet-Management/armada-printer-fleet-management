@@ -1,0 +1,41 @@
+[project]
+name = "email-smtp"
+version = "0.1.0"
+description = "EmailSender plugin that submits mail over SMTP with implicit TLS, and DeliveryReports plugin that reads delivery status reports from a Maildir"
+requires-python = "==3.13.*"
+
+# Standard library only: smtplib, ssl, email and mailbox.
+dependencies = [
+  "plugin-api",
+]
+
+[tool.uv.sources]
+plugin-api = { path = "../../packages/plugin-api", editable = true }
+
+[dependency-groups]
+dev = [
+  "ruff",
+  "pyright",
+  "pytest>=9,<10",  # https://github.com/pytest-dev/pytest, MIT
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/email_smtp"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pyright]
+typeCheckingMode = "strict"
+pythonVersion = "3.13"
+include = ["src", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

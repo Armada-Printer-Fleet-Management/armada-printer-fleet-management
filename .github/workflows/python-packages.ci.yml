@@ -20,6 +20,7 @@ jobs:
           - plugins/auth-oidc
           - plugins/identity-keycloak
           - plugins/prusalink
+          - plugins/email-smtp
     runs-on: ubuntu-latest
     defaults:
       run:
