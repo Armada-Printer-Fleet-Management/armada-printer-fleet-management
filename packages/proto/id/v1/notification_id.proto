@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+// Strongly typed DDD domain ID for the notification domain. A distinct type per entity makes
+// passing one entity's ID where another's belongs a type error. See packages/proto/AGENTS.md.
+package id.v1;
+
+// Identifies a notification: one message to one user on one channel.
+message NotificationId {
+  // UUID.
+  string value = 1;
+}
