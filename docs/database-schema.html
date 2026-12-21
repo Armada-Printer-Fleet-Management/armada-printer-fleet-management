@@ -6,10 +6,11 @@
     <title>Database schema</title>
     <link rel="stylesheet" href="shared/docs.css" />
     <style>
-      /* Page-local: the seven domain colours. Everything else comes from docs.css tokens. */
+      /* Page-local: one colour per domain. Everything else comes from docs.css tokens. */
       :root {
         --d-auth: #6650c8; --d-content_asset: #2f6fd0; --d-queue: #23845a; --d-print_job: #c24a12;
         --d-fleet: #0b7f8a; --d-filament: #a06600; --d-notification: #b8336f; --d-legal: #5a6e1f;
+        --d-brand: #9a3a8c;
         --er-hair: color-mix(in srgb, var(--rule) 60%, transparent);
         --er-faint: color-mix(in srgb, var(--muted) 70%, var(--bg));
       }
@@ -17,6 +18,7 @@
         :root {
           --d-auth: #a898f0; --d-content_asset: #82aaf2; --d-queue: #62c996; --d-print_job: #f08a55;
           --d-fleet: #4fc4cd; --d-filament: #e1ae4b; --d-notification: #ee7cae; --d-legal: #b5cc6a;
+          --d-brand: #e08fd2;
         }
       }
 
@@ -47,6 +49,7 @@
         --bg: #161513; --fg: #e8e4dc; --muted: #9a938a; --rule: #302d29; --card: #1c1b18; --warn: #d9ab5c;
         --d-auth: #a898f0; --d-content_asset: #82aaf2; --d-queue: #62c996; --d-print_job: #f08a55;
         --d-fleet: #4fc4cd; --d-filament: #e1ae4b; --d-notification: #ee7cae; --d-legal: #b5cc6a;
+          --d-brand: #e08fd2;
         --er-hair: color-mix(in srgb, var(--rule) 60%, transparent);
         --er-faint: color-mix(in srgb, var(--muted) 70%, var(--bg));
         color-scheme: dark; color: var(--fg);
@@ -110,8 +113,8 @@
       <main>
         <h1>Database schema</h1>
         <p class="lede">
-          Every table in the application database, grouped into the seven domains the code is
-          organised by. Each domain shows its full name and the name it has in the code. Hover a
+          Every table in the application database, grouped into the domains the code is organised
+          by. Each domain shows its full name and the name it has in the code. Hover a
           table to trace its relationships, or a column for its notes.
         </p>
         <div class="er-stats">
@@ -208,6 +211,7 @@
           filament: { name: 'Filament Allocation', n: 6 },
           notification: { name: 'Notification', n: 7 },
           legal: { name: 'Legal', n: 8 },
+          brand: { name: 'Brand', n: 9 },
         };
         const SHORT = { PrintServerInstance: 'ServerInstance' };
         // [name, type, mark, ref/ext, note]
@@ -239,6 +243,20 @@
             ['effective_date', 'date', '', '', 'The version accepted. A later version asks the user again.'],
             ['created_at', 'timestamp', '', '', 'When the user accepted.'],
             ['updated_at', 'timestamp', '', '']] },
+          Brand: { d: 'brand', f: ['one per installation; none draws the default themes'], c: [
+            ['id', 'uuid', 'pk', '', 'Always the installation brand’s fixed ID.'],
+            ['name', 'text?', '', '', 'Shown in place of the product name.'],
+            ['created_at', 'timestamp', '', ''],
+            ['updated_at', 'timestamp', '', '', 'A change names the version it was made from, so one admin never silently undoes another’s.']] },
+          BrandPalette: { d: 'brand', f: ['key (brand_id, theme)', 'both themes or neither'], c: [
+            ['brand_id', 'uuid', 'fk', 'Brand', 'Deleted with the brand.'],
+            ['theme', 'enum', '', '', 'light, dark.'],
+            ['primary … border', 'text', '', '', 'The 11 colours a brand may set, each #rrggbb. Status, viewport and line-type colours are fixed and never stored.']] },
+          BrandLogo: { d: 'brand', f: ['key (brand_id, theme)'], c: [
+            ['brand_id', 'uuid', 'fk', 'Brand', 'Deleted with the brand.'],
+            ['theme', 'enum', '', '', 'light, dark. Without a dark row, dark draws the light logo.'],
+            ['format', 'enum', '', '', 'SVG, PNG.'],
+            ['content', 'bytes', '', '', 'At most 256 KB. An SVG is stored only after the server removes anything that could run or load other files.']] },
           File: { d: 'content_asset', b: ['soft delete'], f: ['content-addressed: same bytes, one stored copy'], c: [
             ['id', 'uuid', 'pk', ''],
             ['user_id', 'uuid', 'ref', 'User', 'Who uploaded it.'],
@@ -401,7 +419,7 @@
         };
         const COLS = [
           [['auth', ['User', 'AuditLog']], ['legal', ['Agreement']], ['notification', ['Notification', 'Broadcast', 'NotificationPreference']]],
-          [['content_asset', ['File']], ['filament', ['FilamentLedgerEntry', 'FilamentAllocation', 'Period', 'FilamentMaterial']]],
+          [['content_asset', ['File']], ['filament', ['FilamentLedgerEntry', 'FilamentAllocation', 'Period', 'FilamentMaterial']], ['brand', ['Brand', 'BrandPalette', 'BrandLogo']]],
           [['print_job', ['PrintJob', 'PrintJobEvent']], ['queue', ['PrinterQueue', 'PrinterQueueTag', 'PrinterQueueMembership']]],
           [['fleet', ['Printer', 'PrinterCapabilities', 'PrinterEvent', 'Tag']]],
           [['fleet', ['FleetSection', 'StaffSectionAssignment', 'PrintServerInstance', 'PrinterTag']]],

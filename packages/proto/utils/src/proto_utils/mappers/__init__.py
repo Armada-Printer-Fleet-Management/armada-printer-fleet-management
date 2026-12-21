@@ -3,7 +3,9 @@ DTOs need not match entities field for field: internal entity state stays off th
 caller-specific view is shaped by the caller."""
 
 from proto_utils.mappers.agreement import AgreementMapper
+from proto_utils.mappers.brand import BrandMapper
 from proto_utils.mappers.file import FileMapper
+from proto_utils.mappers.image import ImageMapper
 from proto_utils.mappers.machine_spec import MachineSpecMapper
 from proto_utils.mappers.print_job import PrintJobMapper
 from proto_utils.mappers.printer import PrinterMapper, PrinterTypeMapper
@@ -15,7 +17,9 @@ from proto_utils.mappers.user import UserMapper
 
 __all__ = [
     "AgreementMapper",
+    "BrandMapper",
     "FileMapper",
+    "ImageMapper",
     "MachineSpecMapper",
     "PrintJobMapper",
     "PrinterMapper",

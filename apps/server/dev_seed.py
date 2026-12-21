@@ -3,12 +3,16 @@
 # already exist are left alone, so it is safe to rerun.
 """Seed the development database. Reads the DB_* environment variables."""
 
+from dataclasses import fields
+
 import sqlalchemy as sa
+from core_domain.brand import BrandPalette
 from sqlalchemy.dialects.postgresql import insert
 
 from api.common.settings import database_url
 from api.infrastructure.dev_data import (
     STUB_FLEET_SECTION_ID,
+    stub_brand,
     stub_files,
     stub_fleet_sections,
     stub_print_jobs,
@@ -17,9 +21,11 @@ from api.infrastructure.dev_data import (
     stub_users,
 )
 from api.infrastructure.enum_ids import (
+    BRAND_THEME_IDS,
     FILE_SCAN_STATUS_CLEAN_ID,
     FILE_TYPE_IDS,
     FLEET_ACCESS_POLICY_STAFF_ONLY_ID,
+    IMAGE_FORMAT_IDS,
     PRINT_JOB_STATUS_IDS,
     PRINTER_QUEUE_ROLE_IDS,
     USER_ROLE_IDS,
@@ -27,6 +33,8 @@ from api.infrastructure.enum_ids import (
 )
 
 Rows = list[dict[str, object]]
+
+_BRAND_COLOURS = tuple(field.name for field in fields(BrandPalette))
 
 
 def _table(name: str, *columns: str) -> sa.TableClause:
@@ -46,6 +54,9 @@ _users = _table(
     "created_at",
     "updated_at",
 )
+_brands = _table("brands", "id", "name", "created_at", "updated_at")
+_brand_palettes = _table("brand_palettes", "brand_id", "theme", *_BRAND_COLOURS)
+_brand_logos = _table("brand_logos", "brand_id", "theme", "format", "content")
 _fleet_sections = _table("fleet_sections", "id", "name", "access_policy")
 _printer_queues = _table(
     "printer_queues",
@@ -226,6 +237,50 @@ def _print_job_rows() -> Rows:
     ]
 
 
+def _brand_rows() -> Rows:
+    brand = stub_brand()
+    return [
+        {
+            "id": brand.id.value,
+            "name": brand.name,
+            "created_at": brand.created_at,
+            "updated_at": brand.updated_at,
+        }
+    ]
+
+
+def _brand_palette_rows() -> Rows:
+    brand = stub_brand()
+    if brand.palettes is None:
+        return []
+    themes = {"light": brand.palettes.light, "dark": brand.palettes.dark}
+    return [
+        {
+            "brand_id": brand.id.value,
+            "theme": BRAND_THEME_IDS[theme],
+            **{colour: getattr(palette, colour) for colour in _BRAND_COLOURS},
+        }
+        for theme, palette in themes.items()
+    ]
+
+
+def _brand_logo_rows() -> Rows:
+    brand = stub_brand()
+    if brand.logo is None:
+        return []
+    images = {"light": brand.logo.light, "dark": brand.logo.dark}
+    return [
+        {
+            "brand_id": brand.id.value,
+            "theme": BRAND_THEME_IDS[theme],
+            "format": IMAGE_FORMAT_IDS[image.format],
+            "content": image.content,
+        }
+        for theme, image in images.items()
+        if image
+    ]
+
+
 # Parents before the rows that refer to them.
 SEED: list[tuple[sa.TableClause, Rows]] = [
     (_users, _user_rows()),
@@ -236,6 +291,9 @@ SEED: list[tuple[sa.TableClause, Rows]] = [
     (_printer_capabilities, _printer_capability_rows()),
     (_files, _file_rows()),
     (_print_jobs, _print_job_rows()),
+    (_brands, _brand_rows()),
+    (_brand_palettes, _brand_palette_rows()),
+    (_brand_logos, _brand_logo_rows()),
 ]
 
 

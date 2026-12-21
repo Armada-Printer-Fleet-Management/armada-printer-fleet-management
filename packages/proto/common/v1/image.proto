@@ -1,0 +1,21 @@
+syntax = "proto3";
+
+package common.v1;
+
+// An image file, such as a logo, sent and stored as it is.
+message Image {
+  // The file's bytes.
+  bytes content = 1;
+  // What kind of file content holds.
+  ImageFormat format = 2;
+}
+
+// The file types an image may be.
+enum ImageFormat {
+  // Not set. Never valid.
+  IMAGE_FORMAT_UNSPECIFIED = 0;
+  // An SVG document.
+  IMAGE_FORMAT_SVG = 1;
+  // A PNG image.
+  IMAGE_FORMAT_PNG = 2;
+}

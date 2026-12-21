@@ -6,6 +6,8 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from core_domain.auth import User, UserRole, UserStatus
+from core_domain.brand import INSTALLATION_BRAND, Brand, BrandLogo, BrandPalette, BrandPalettes
+from core_domain.common import Image, ImageFormat
 from core_domain.content_asset import File, FileType
 from core_domain.fleet import Printer, PrinterCapabilities, PrinterStatus
 from core_domain.ids import FileId, PrinterId, PrinterQueueId, PrintJobId, UserId
@@ -254,3 +256,54 @@ def stub_idle_printers() -> list[Printer]:
         replace(printer, status=PrinterStatus.IDLE, print_job_id=None, progress_percent=None)
         for printer in stub_printers()
     ]
+
+
+def _stub_logo(hexagon: str, letter: str) -> Image:
+    """A hexagon holding a T, so the test brand's logo is never mistaken for the default one."""
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
+        f'<path fill="{hexagon}" d="M32 2 58 17v30L32 62 6 47V17z"/>'
+        f'<path fill="{letter}" d="M18 18h28v8H36v22h-8V26H18z"/>'
+        "</svg>"
+    )
+    return Image(svg.encode(), ImageFormat.SVG)
+
+
+def stub_brand() -> Brand:
+    """A red and gold test brand with warm surfaces and a made-up name and logo, so the dev stack
+    shows a brand that differs from the defaults everywhere."""
+    logo = BrandLogo(light=_stub_logo("#d6001c", "#ffffff"), dark=_stub_logo("#ffcd00", "#1a1416"))
+    light = BrandPalette(
+        primary="#d6001c",
+        primary_foreground="#ffffff",
+        accent="#ffcd00",
+        accent_foreground="#000000",
+        background="#fffaf0",
+        foreground="#000000",
+        card="#ffffff",
+        secondary="#fff1c2",
+        sidebar="#f6f1e9",
+        muted_foreground="#6d6e71",
+        border="#c7c8ca",
+    )
+    dark = BrandPalette(
+        primary="#d6001c",
+        primary_foreground="#ffffff",
+        accent="#ffcd00",
+        accent_foreground="#000000",
+        background="#1a1416",
+        foreground="#f4f4f4",
+        card="#241b1d",
+        secondary="#3a1620",
+        sidebar="#9c0534",
+        muted_foreground="#c7c8ca",
+        border="#6d6e71",
+    )
+    return Brand(
+        INSTALLATION_BRAND,
+        "Test Makerspace",
+        logo,
+        BrandPalettes(light, dark),
+        _STUB_TIME,
+        _STUB_TIME,
+    )

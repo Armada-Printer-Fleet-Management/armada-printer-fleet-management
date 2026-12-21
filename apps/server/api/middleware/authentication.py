@@ -64,7 +64,7 @@ class AuthenticationMiddleware:
     """Verifies a request's bearer token and makes its caller current for the request, then
     checks the caller against the access policy. A request without a token runs with no caller;
     one with a token that fails verification gets 401. A caller the policy refuses is logged, and
-    rejected only when `enforce` is set."""
+    rejected only when `enforce` is set or the policy always enforces that endpoint."""
 
     def __init__(
         self,
@@ -121,7 +121,7 @@ class AuthenticationMiddleware:
             subject=caller.subject if caller else None,
             roles=sorted(caller.roles) if caller else [],
         )
-        if not self._enforce:
+        if not self._enforce and not self._policy.always_enforced(scope["method"], scope["path"]):
             return True
         if decision == Decision.UNAUTHENTICATED:
             await _reject(

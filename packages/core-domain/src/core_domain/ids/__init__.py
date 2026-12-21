@@ -2,6 +2,7 @@
 another only through these, never by importing another domain's types."""
 
 from core_domain.ids.agreement_id import AgreementId
+from core_domain.ids.brand_id import BrandId
 from core_domain.ids.command_id import CommandId
 from core_domain.ids.file_id import FileId
 from core_domain.ids.print_job_id import PrintJobId
@@ -13,6 +14,7 @@ from core_domain.ids.user_id import UserId
 
 __all__ = [
     "AgreementId",
+    "BrandId",
     "CommandId",
     "FileId",
     "PrintJobId",

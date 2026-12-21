@@ -1,0 +1,61 @@
+syntax = "proto3";
+
+package brand.v1;
+
+import "common/v1/image.proto";
+import "common/v1/time_status.proto";
+import "id/v1/brand_id.proto";
+
+// The organisation's brand: what the apps draw instead of the default themes. One per
+// installation; without one the apps draw the defaults. Brands are not checked for contrast;
+// only the default themes are.
+message Brand {
+  // This brand.
+  id.v1.BrandId id = 1;
+  // The organisation's name, shown in place of the product name. Empty when unset.
+  string name = 2;
+  // The logo. Unset draws the Armada logo.
+  BrandLogo logo = 3;
+  // The colours for the light theme. Set together with dark, or neither.
+  BrandPalette light = 4;
+  // The colours for the dark theme. Set together with light, or neither.
+  BrandPalette dark = 5;
+  // When the brand was created and last changed. A change names updated_at to show which
+  // version it was made from.
+  common.v1.TimeStatus time_status = 6;
+}
+
+// One theme's brand colours, each #rrggbb. Every field is required.
+message BrandPalette {
+  // Buttons, links and the focus ring.
+  string primary = 1;
+  // Text on primary.
+  string primary_foreground = 2;
+  // Highlighted items.
+  string accent = 3;
+  // Text on accent.
+  string accent_foreground = 4;
+  // The page.
+  string background = 5;
+  // Text on every surface.
+  string foreground = 6;
+  // Panels and cards.
+  string card = 7;
+  // Secondary surfaces and buttons.
+  string secondary = 8;
+  // The navigation sidebar and rail.
+  string sidebar = 9;
+  // Quieter text.
+  string muted_foreground = 10;
+  // Borders and input outlines.
+  string border = 11;
+}
+
+// The logo, drawn on the light theme and, without a dark one, on the dark theme too. Each file is
+// at most 256 KB; the server removes anything in an SVG that could run or load other files.
+message BrandLogo {
+  // Drawn on light surfaces, and on dark ones when dark is unset.
+  common.v1.Image light = 1;
+  // Drawn on dark surfaces. Optional.
+  common.v1.Image dark = 2;
+}

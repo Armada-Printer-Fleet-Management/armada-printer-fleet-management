@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from uuid import UUID
 
 from core_domain.auth import UserRole, UserStatus
+from core_domain.common import ImageFormat
 from core_domain.content_asset import FileType
 from core_domain.legal import LegalDocumentKind
 from core_domain.print_job import PrintJobStatus
@@ -28,6 +29,17 @@ PRINT_JOB_STATUS_IDS: dict[PrintJobStatus, UUID] = {
 FILE_TYPE_IDS: dict[FileType, UUID] = {
     FileType.GCODE: UUID("4565c182-f698-4e1a-a2a9-b33e92254dbe"),
     FileType.CGCODE: UUID("cb19af65-7390-4f2a-9282-b1dc656f3cf3"),
+}
+
+# The brand's palettes, one per theme, keyed as BrandPalettes names them.
+BRAND_THEME_IDS: dict[str, UUID] = {
+    "light": UUID("3f0b6a52-8d1e-4c7a-b2f9-6e15d4a9c803"),
+    "dark": UUID("c84e2d17-5b9a-4f30-a6c1-0d7f3e8b2a64"),
+}
+
+IMAGE_FORMAT_IDS: dict[ImageFormat, UUID] = {
+    ImageFormat.SVG: UUID("5d2c9e47-1a3b-4f86-b0e2-7c4a9d1f6e38"),
+    ImageFormat.PNG: UUID("a8f13b06-9e4d-4c27-8b5a-2f6e0d7c3b91"),
 }
 
 LEGAL_DOCUMENT_KIND_IDS: dict[LegalDocumentKind, UUID] = {

@@ -209,6 +209,186 @@ window.OPENAPI_SPEC = {
         "title": "UserStatus",
         "type": "string"
       },
+      "brand.v1.Brand": {
+        "additionalProperties": false,
+        "description": "The organisation's brand: what the apps draw instead of the default themes. One per\n installation; without one the apps draw the defaults. Brands are not checked for contrast;\n only the default themes are.",
+        "properties": {
+          "dark": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/brand.v1.BrandPalette"
+              }
+            ],
+            "description": "The colours for the dark theme. Set together with light, or neither.",
+            "title": "dark"
+          },
+          "id": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/id.v1.BrandId"
+              }
+            ],
+            "description": "This brand.",
+            "title": "id"
+          },
+          "light": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/brand.v1.BrandPalette"
+              }
+            ],
+            "description": "The colours for the light theme. Set together with dark, or neither.",
+            "title": "light"
+          },
+          "logo": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/brand.v1.BrandLogo"
+              }
+            ],
+            "description": "The logo. Unset draws the Armada logo.",
+            "title": "logo"
+          },
+          "name": {
+            "description": "The organisation's name, shown in place of the product name. Empty when unset.",
+            "title": "name",
+            "type": "string"
+          },
+          "timeStatus": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/common.v1.TimeStatus"
+              }
+            ],
+            "description": "When the brand was created and last changed. A change names updated_at to show which\n version it was made from.",
+            "title": "time_status"
+          }
+        },
+        "title": "Brand",
+        "type": "object"
+      },
+      "brand.v1.BrandLogo": {
+        "additionalProperties": false,
+        "description": "The logo, drawn on the light theme and, without a dark one, on the dark theme too. Each file is\n at most 256 KB; the server removes anything in an SVG that could run or load other files.",
+        "properties": {
+          "dark": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/common.v1.Image"
+              }
+            ],
+            "description": "Drawn on dark surfaces. Optional.",
+            "title": "dark"
+          },
+          "light": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/common.v1.Image"
+              }
+            ],
+            "description": "Drawn on light surfaces, and on dark ones when dark is unset.",
+            "title": "light"
+          }
+        },
+        "title": "BrandLogo",
+        "type": "object"
+      },
+      "brand.v1.BrandPalette": {
+        "additionalProperties": false,
+        "description": "One theme's brand colours, each #rrggbb. Every field is required.",
+        "properties": {
+          "accent": {
+            "description": "Highlighted items.",
+            "title": "accent",
+            "type": "string"
+          },
+          "accentForeground": {
+            "description": "Text on accent.",
+            "title": "accent_foreground",
+            "type": "string"
+          },
+          "background": {
+            "description": "The page.",
+            "title": "background",
+            "type": "string"
+          },
+          "border": {
+            "description": "Borders and input outlines.",
+            "title": "border",
+            "type": "string"
+          },
+          "card": {
+            "description": "Panels and cards.",
+            "title": "card",
+            "type": "string"
+          },
+          "foreground": {
+            "description": "Text on every surface.",
+            "title": "foreground",
+            "type": "string"
+          },
+          "mutedForeground": {
+            "description": "Quieter text.",
+            "title": "muted_foreground",
+            "type": "string"
+          },
+          "primary": {
+            "description": "Buttons, links and the focus ring.",
+            "title": "primary",
+            "type": "string"
+          },
+          "primaryForeground": {
+            "description": "Text on primary.",
+            "title": "primary_foreground",
+            "type": "string"
+          },
+          "secondary": {
+            "description": "Secondary surfaces and buttons.",
+            "title": "secondary",
+            "type": "string"
+          },
+          "sidebar": {
+            "description": "The navigation sidebar and rail.",
+            "title": "sidebar",
+            "type": "string"
+          }
+        },
+        "title": "BrandPalette",
+        "type": "object"
+      },
+      "common.v1.Image": {
+        "additionalProperties": false,
+        "description": "An image file, such as a logo, sent and stored as it is.",
+        "properties": {
+          "content": {
+            "description": "The file's bytes.",
+            "format": "byte",
+            "title": "content",
+            "type": "string"
+          },
+          "format": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/common.v1.ImageFormat"
+              }
+            ],
+            "description": "What kind of file content holds.",
+            "title": "format"
+          }
+        },
+        "title": "Image",
+        "type": "object"
+      },
+      "common.v1.ImageFormat": {
+        "description": "The file types an image may be.",
+        "enum": [
+          "IMAGE_FORMAT_UNSPECIFIED",
+          "IMAGE_FORMAT_SVG",
+          "IMAGE_FORMAT_PNG"
+        ],
+        "title": "ImageFormat",
+        "type": "string"
+      },
       "common.v1.PageRequest": {
         "additionalProperties": false,
         "description": "Asks for one page of a list. Every List RPC request carries this as its page field.",
@@ -640,6 +820,19 @@ window.OPENAPI_SPEC = {
           }
         },
         "title": "AgreementId",
+        "type": "object"
+      },
+      "id.v1.BrandId": {
+        "additionalProperties": false,
+        "description": "Identifies a brand.v1.Brand.",
+        "properties": {
+          "value": {
+            "description": "UUID.",
+            "title": "value",
+            "type": "string"
+          }
+        },
+        "title": "BrandId",
         "type": "object"
       },
       "id.v1.FileId": {
@@ -1279,6 +1472,29 @@ window.OPENAPI_SPEC = {
         "title": "CreateUserResponse",
         "type": "object"
       },
+      "server.v1.DeleteBrandRequest": {
+        "additionalProperties": false,
+        "description": "Removes the brand.",
+        "properties": {
+          "expectedUpdatedAt": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/google.protobuf.Timestamp"
+              }
+            ],
+            "description": "The time_status.updated_at of the brand being removed. Refused with FAILED_PRECONDITION\n when someone has changed it since.",
+            "title": "expected_updated_at"
+          }
+        },
+        "title": "DeleteBrandRequest",
+        "type": "object"
+      },
+      "server.v1.DeleteBrandResponse": {
+        "additionalProperties": false,
+        "description": "The brand is gone.",
+        "title": "DeleteBrandResponse",
+        "type": "object"
+      },
       "server.v1.DeletePrintJobFileRequest": {
         "additionalProperties": false,
         "description": "Deletes a job's file.",
@@ -1345,6 +1561,29 @@ window.OPENAPI_SPEC = {
           }
         },
         "title": "GetAgreementResponse",
+        "type": "object"
+      },
+      "server.v1.GetBrandRequest": {
+        "additionalProperties": false,
+        "description": "Asks for the brand.",
+        "title": "GetBrandRequest",
+        "type": "object"
+      },
+      "server.v1.GetBrandResponse": {
+        "additionalProperties": false,
+        "description": "The brand.",
+        "properties": {
+          "brand": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/brand.v1.Brand"
+              }
+            ],
+            "description": "The brand. Unset when none has been set, and the apps draw the default themes.",
+            "title": "brand"
+          }
+        },
+        "title": "GetBrandResponse",
         "type": "object"
       },
       "server.v1.GetFileRequest": {
@@ -2746,6 +2985,72 @@ window.OPENAPI_SPEC = {
         "title": "TransitionUserStatusResponse",
         "type": "object"
       },
+      "server.v1.UpdateBrandRequest": {
+        "additionalProperties": false,
+        "description": "The whole brand to store. An unset logo or palette clears it.",
+        "properties": {
+          "dark": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/brand.v1.BrandPalette"
+              }
+            ],
+            "description": "Dark colours; set together with light.",
+            "title": "dark"
+          },
+          "expectedUpdatedAt": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/google.protobuf.Timestamp"
+              }
+            ],
+            "description": "The time_status.updated_at of the brand this change was made from, or unset when there\n was none. Refused with FAILED_PRECONDITION when someone has changed it since.",
+            "title": "expected_updated_at"
+          },
+          "light": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/brand.v1.BrandPalette"
+              }
+            ],
+            "description": "Light colours; set together with dark.",
+            "title": "light"
+          },
+          "logo": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/brand.v1.BrandLogo"
+              }
+            ],
+            "description": "The logo. Refused with INVALID_ARGUMENT when unsafe, too large or not the format it claims.",
+            "title": "logo"
+          },
+          "name": {
+            "description": "The organisation's name, or empty.",
+            "title": "name",
+            "type": "string"
+          }
+        },
+        "title": "UpdateBrandRequest",
+        "type": "object"
+      },
+      "server.v1.UpdateBrandResponse": {
+        "additionalProperties": false,
+        "description": "The stored brand.",
+        "properties": {
+          "brand": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/brand.v1.Brand"
+              }
+            ],
+            "description": "The brand as saved.",
+            "title": "brand"
+          }
+        },
+        "title": "UpdateBrandResponse",
+        "type": "object"
+      },
       "server.v1.UpdateUserRequest": {
         "additionalProperties": false,
         "description": "The changes to make to a user. Only the fields that are set are changed.",
@@ -2804,6 +3109,83 @@ window.OPENAPI_SPEC = {
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/brand.css": {
+      "get": {
+        "description": "The brand as CSS variables, linked by the web app before its first paint and cached\nby the desktop. Empty when no brand is active.",
+        "operationId": "brand_stylesheet_api_brand_css_get",
+        "responses": {
+          "200": {
+            "content": {
+              "text/css": {}
+            },
+            "description": "The brand"
+          },
+          "304": {
+            "description": "Unchanged since the ETag sent"
+          },
+          "503": {
+            "description": "The database is unavailable"
+          }
+        },
+        "summary": "Brand Stylesheet",
+        "tags": [
+          "Brand"
+        ]
+      }
+    },
+    "/api/brand/logo/{theme}": {
+      "get": {
+        "description": "The brand's logo for one theme, which the stylesheet links. Without a dark logo, the\ndark theme gets the light one.",
+        "operationId": "brand_logo_api_brand_logo__theme__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "theme",
+            "required": true,
+            "schema": {
+              "enum": [
+                "light",
+                "dark"
+              ],
+              "title": "Theme",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {},
+              "image/svg+xml": {}
+            },
+            "description": "The logo, SVG or PNG"
+          },
+          "304": {
+            "description": "Unchanged since the ETag sent"
+          },
+          "404": {
+            "description": "No brand, or a brand without a logo"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The database is unavailable"
+          }
+        },
+        "summary": "Brand Logo",
+        "tags": [
+          "Brand"
+        ]
+      }
+    },
     "/api/files/{file_id}": {
       "get": {
         "operationId": "download_file_api_files__file_id__get",
@@ -3205,6 +3587,192 @@ window.OPENAPI_SPEC = {
         "summary": "ListOutstandingLegalDocuments",
         "tags": [
           "server.v1.AgreementService"
+        ]
+      }
+    },
+    "/api/server.v1.BrandService/DeleteBrand": {
+      "post": {
+        "description": "Removes the brand, so the apps draw the default themes. Admins only.",
+        "operationId": "server.v1.BrandService.DeleteBrand",
+        "parameters": [
+          {
+            "description": "Define the version of the Connect protocol",
+            "example": 1,
+            "in": "header",
+            "name": "Connect-Protocol-Version",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            }
+          },
+          {
+            "description": "Define the timeout, in ms",
+            "example": 1000,
+            "in": "header",
+            "name": "Connect-Timeout-Ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/server.v1.DeleteBrandRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/server.v1.DeleteBrandResponse"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "DeleteBrand",
+        "tags": [
+          "server.v1.BrandService"
+        ]
+      }
+    },
+    "/api/server.v1.BrandService/GetBrand": {
+      "post": {
+        "description": "The brand, if one has been set.",
+        "operationId": "server.v1.BrandService.GetBrand",
+        "parameters": [
+          {
+            "description": "Define the version of the Connect protocol",
+            "example": 1,
+            "in": "header",
+            "name": "Connect-Protocol-Version",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            }
+          },
+          {
+            "description": "Define the timeout, in ms",
+            "example": 1000,
+            "in": "header",
+            "name": "Connect-Timeout-Ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/server.v1.GetBrandRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/server.v1.GetBrandResponse"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "GetBrand",
+        "tags": [
+          "server.v1.BrandService"
+        ]
+      }
+    },
+    "/api/server.v1.BrandService/UpdateBrand": {
+      "post": {
+        "description": "Sets the whole brand. Admins only.",
+        "operationId": "server.v1.BrandService.UpdateBrand",
+        "parameters": [
+          {
+            "description": "Define the version of the Connect protocol",
+            "example": 1,
+            "in": "header",
+            "name": "Connect-Protocol-Version",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            }
+          },
+          {
+            "description": "Define the timeout, in ms",
+            "example": 1000,
+            "in": "header",
+            "name": "Connect-Timeout-Ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/server.v1.UpdateBrandRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/server.v1.UpdateBrandResponse"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "UpdateBrand",
+        "tags": [
+          "server.v1.BrandService"
         ]
       }
     },
@@ -4701,6 +5269,10 @@ window.OPENAPI_SPEC = {
     {
       "description": "Users' acceptance of the legal documents, served by the remote server.\n\n TEMP: each request names its user until the server maps a caller's access token to a user.\n Then the user is the authenticated caller and the user_id fields are removed.",
       "name": "server.v1.AgreementService"
+    },
+    {
+      "description": "The installation's brand, served by the remote server. The apps load it as\n GET /api/brand.css and GET /api/brand/logo/{theme}, which need no sign-in. Only admins\n change it, even where the server does not enforce access otherwise.",
+      "name": "server.v1.BrandService"
     },
     {
       "description": "File records, served by the remote server. The bytes are never sent through this service.",
