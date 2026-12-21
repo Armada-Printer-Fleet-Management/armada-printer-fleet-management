@@ -105,7 +105,7 @@ packages/                  shared code, used by more than one app
                            repository armada-slicer-engine, which builds it
   slicer/                  slicing and G-code parsing on that engine, one worker per job, for both frontends
   sample-prints/           real model and G-code files in Git LFS: bundled/ models ship in the apps, test/ never does
-plugins/                   L3: adapters (auth-oidc, identity-local, s3-file-store, theme-default)
+plugins/                   L3: adapters (auth-oidc, email-smtp, identity-keycloak, identity-local, s3-file-store, theme-default)
 infra/
   dev/                     local development stack: server, web, Postgres, Garage, Keycloak, Mailpit
   test/                    the server's integration test dependencies: Postgres, Garage, Keycloak
