@@ -23,9 +23,10 @@
   --viewport-background: light-dark(#e7edf3, #232428);
   --plate: light-dark(#dce4ed, #36383d);
   --plate-grid: light-dark(#c5d1de, #474a51);
-  --model-face: light-dark(#ffffff, #d3d9df);
-  --model-side: light-dark(#d4dde7, #a5adb7);
-  --model-shade: light-dark(#b8c5d3, #89929d);
+  /* Light mode's model is darker than its viewport, so its outline stays visible. */
+  --model-face: light-dark(#8d99a6, #d3d9df);
+  --model-side: light-dark(#6f7b88, #a5adb7);
+  --model-shade: light-dark(#56616d, #89929d);
   --heat: light-dark(#c8506a, #ff5a5a);
   --build-volume: light-dark(#8a9bb0, #767b84);
 
