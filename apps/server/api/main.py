@@ -17,6 +17,7 @@ from api.domains.auth.service import UserService
 from api.domains.content_asset.service import FileService
 from api.domains.fleet.service import PrinterService
 from api.domains.legal.service import AgreementService
+from api.domains.notification.service import NotificationService
 from api.domains.print_job.service import PrintJobService
 from api.domains.print_preparation.service import SlicerConfigurationService
 from api.domains.queue.service import PrinterQueueService
@@ -40,12 +41,23 @@ from api.infrastructure.fleet.local_printer_server import (
 )
 from api.infrastructure.fleet.printer_server_printers import PrinterServerPrinters
 from api.infrastructure.fleet.simulated_printer_server_plugin import SimulatedPrinterServerPlugin
+from api.infrastructure.notification.delivery_reports_mailbox import DeliveryReportsMailbox
+from api.infrastructure.notification.email_sender_emails import EmailSenderEmails
+from api.infrastructure.notification.email_sender_settings import MailSettings
+from api.infrastructure.notification_sql import SqlNotificationRepository
 from api.infrastructure.postgres_database import PostgresDatabase
 from api.infrastructure.print_job_sql import SqlPrintJobRepository
 from api.infrastructure.printer_queue_sql import SqlPrinterQueueRepository
 from api.infrastructure.slice_profile_stub import StubSliceProfiles
 from api.infrastructure.user_sql import SqlUserRepository
-from api.plugins import build_file_store, build_identity_directory, build_token_verifier
+from api.plugins import (
+    build_delivery_reports,
+    build_email_sender,
+    build_file_store,
+    build_identity_directory,
+    build_token_verifier,
+)
+from api.services.delivery_report_poller import DeliveryReportPoller
 from api.services.printer_poller import PrinterPoller
 from api.services.request_user import user_resolver
 
@@ -76,6 +88,11 @@ def production_parts() -> AppParts:
     accounts = IdentityDirectoryAccounts(
         lambda: build_identity_directory(IdentitySettings())
     )  # Built at lifespan
+    mail = MailSettings()
+    emails = EmailSenderEmails(
+        (lambda: build_email_sender(mail)) if mail.enabled() else None
+    )  # Built at lifespan
+    delivery_reports = DeliveryReportsMailbox(lambda: build_delivery_reports(mail))
 
     # Services (note difference from an RPC service, this is the domain service)
 
@@ -102,6 +119,17 @@ def production_parts() -> AppParts:
         clock,
     )
     slicer_configuration_service = SlicerConfigurationService(StubSliceProfiles())
+    notification_service = NotificationService(
+        SqlNotificationRepository(database), emails, delivery_reports, clock
+    )
+    background = [printer_poller.run]
+    # Reports are read only where the mail server writes them, which the dev stack's mail catcher
+    # does not.
+    if mail.reads_reports():
+        poller = DeliveryReportPoller(
+            notification_service, timedelta(seconds=mail.reports_interval)
+        )
+        background.append(poller.run)
 
     dependency_checks = {
         "file_storage": DependencyCheck(raising_probe(files.health_check)),
@@ -116,6 +144,11 @@ def production_parts() -> AppParts:
             raising_probe(accounts.health_check), critical=False
         ),
     }
+    if mail.enabled():
+        # Only sending email needs it, and a failed send is recorded rather than lost.
+        dependency_checks["mail_server"] = DependencyCheck(
+            raising_probe(emails.health_check), critical=False
+        )
 
     return AppParts(
         services=AppServices(
@@ -131,8 +164,8 @@ def production_parts() -> AppParts:
         verify=access_tokens.verify,
         enforce=AuthSettings().enforce,
         dependency_checks=dependency_checks,
-        resources=[files, database, access_tokens, accounts, printer_server],
-        background=[printer_poller.run],
+        resources=[files, database, access_tokens, accounts, printer_server, emails],
+        background=background,
     )
 
 

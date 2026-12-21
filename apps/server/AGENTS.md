@@ -25,6 +25,7 @@ implementations in `plugins/`, never here.
 | `migrations/migrate.py` | The deploy stack's migration entry point, run by its `migrate` service as `python -m migrations.migrate`: `alembic upgrade head`, unless the database is ahead of this image, then the deployment's identity provider migrations |
 | `migrations/identity_provider/` | Identity provider migrations: the provider-neutral runner, and a folder per provider such as `keycloak/`. See _Identity provider migrations_ below |
 | `dev_seed.py`          | Writes `dev_data.py` into the development database, run by the dev stack's `migrate` service. Never run by a deployment |
+| `send_test_email.py`   | Sends one test email to a user through the notification service. See _Email_ |
 | `tests/`, `e2e/`       | The server's tests. `tests/AGENTS.md` holds their layout and rules; `e2e/README.md` has the end-to-end setup |
 | `api/plugins.py`       | Builds the plugins each deployment chose in config, such as `FILE_STORE_BACKEND`, from the settings in `api/infrastructure/<domain>/` |
 | `api/infrastructure/<domain>/` | A plugin's adapter and its settings (the pydantic-settings classes and backend name), grouped by the domain they serve, such as `content_asset/` and `auth/` |
@@ -103,7 +104,8 @@ plugin or its port, and import-linter enforces it.
   `STATUS_PASS`/`STATUS_DEGRADED`/`STATUS_FAIL` in the response). A failing dependency fails the
   service unless its `DependencyCheck` is `critical=False`, which degrades it instead.
   `identity_provider` is one: requests without a token still work while it is down. So is
-  `identity_provider_accounts`: only creating users needs it.
+  `identity_provider_accounts`: only creating users needs it. So is `mail_server`, listed only
+  while mail is on: only sending email needs it.
 - **Never put shared objects on `app.state`.** It is untyped, so pyright cannot check reads, and
   tests cannot replace it through `app.dependency_overrides`. Give a REST route what it needs
   through `Depends` or its router factory, a Connect handler through its constructor in
@@ -259,6 +261,30 @@ server serves. Descriptions come from `.proto` comments and REST route docstring
 - A processor added to `SHARED_PROCESSORS` in `api/logging_config.py` runs on every line,
   including uvicorn's and other libraries'. `lifespan.py` applies the configuration at startup,
   so the few lines uvicorn prints before then keep uvicorn's own format.
+
+## Email
+
+- **The notification domain sends email** through its `Emails` port: `EmailSenderEmails` over the
+  `EmailSender` plugin chosen by `MAIL_BACKEND` (`smtp`, the `email-smtp` plugin). Every setting
+  is `MAIL_*`, read by `api/infrastructure/notification/email_sender_settings.py`. **Mail is off
+  while `MAIL_FROM` is empty**: a send is refused and its notification recorded as failed.
+- **Sends are implicit TLS only**, verified against `MAIL_CA_FILE`, after logging in. There is no
+  plaintext fallback. The `mail_server` health check does the same, sending nothing.
+- **A mail error never holds the recipient's address**: the plugin removes it, so the error can be
+  logged.
+- **A notification is stored before its email is sent**, and its ID is the email's envelope ID,
+  so every delivery report finds it. Status: PENDING, then SUBMITTED once the mail server queues
+  it (FAILED if it refuses), then DELAYED, DELIVERED or FAILED from delivery reports.
+  DELIVERED and FAILED are final; recording a report twice changes nothing.
+- **Delivery reports are read from the Maildir at `MAIL_REPORTS_DIR`** every
+  `MAIL_REPORTS_INTERVAL` seconds (default 60) by `DeliveryReportPoller`. Unset, as in the dev
+  stack, where Mailpit sends none, no poller runs. A message that is not a genuine report, names an
+  unknown notification, or contradicts a final status changes nothing, and is logged and removed.
+  A report is removed only after its status is saved.
+- **The deploy stack runs the server as uid and gid 2525**, the owner of the mail server's reports
+  Maildir, whose files only that user can read. The server image must keep writing no files.
+- **Send a test email** with `send_test_email.py <user id> [--to <address>]`, inside the server's
+  container or natively with `DB_*` and `MAIL_*` set. Commands: `README.md`.
 
 ## Writing tests
 
