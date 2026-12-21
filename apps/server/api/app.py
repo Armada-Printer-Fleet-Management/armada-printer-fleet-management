@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from organization_info import read
 from proto_utils.gen.organization.v1 import organization_info_pb2
 from proto_utils.gen.server.v1.agreement_service_connect import AgreementServiceASGIApplication
+from proto_utils.gen.server.v1.brand_service_connect import BrandServiceASGIApplication
 from proto_utils.gen.server.v1.file_service_connect import FileServiceASGIApplication
 from proto_utils.gen.server.v1.health_check_connect import HealthCheckServiceASGIApplication
 from proto_utils.gen.server.v1.print_job_service_connect import PrintJobServiceASGIApplication
@@ -21,13 +22,14 @@ from proto_utils.gen.server.v1.slicer_configuration_service_connect import (
 )
 from proto_utils.gen.server.v1.user_service_connect import UserServiceASGIApplication
 
-from api.common.access_policy import ACCESS, AccessPolicy
+from api.common.access_policy import ACCESS, ALWAYS_ENFORCED, AccessPolicy
 from api.common.authentication import Caller
 from api.common.consts import API_PREFIX
 from api.common.dependencies import application_info
 from api.common.models import DependencyCheck
 from api.common.openapi import openapi_schema
 from api.domains.auth.service import UserService
+from api.domains.brand.service import BrandService
 from api.domains.content_asset.service import FileService
 from api.domains.fleet.service import PrinterService
 from api.domains.legal.service import AgreementService
@@ -37,10 +39,12 @@ from api.domains.queue.service import PrinterQueueService
 from api.lifespan import lifespan
 from api.middleware.authentication import AuthenticationMiddleware
 from api.middleware.request_context import RequestContextMiddleware
+from api.routers.brand import brand_router
 from api.routers.file import file_router
 from api.routers.health import health_router
 from api.routers.print_job_file import print_job_file_router
 from api.services.agreement_service import AgreementServiceImplementation
+from api.services.brand_service import BrandServiceImplementation
 from api.services.file_service import FileServiceImplementation
 from api.services.health_check_service import HealthCheckServiceImplementation
 from api.services.mount import mount_rpc
@@ -61,6 +65,7 @@ class AppServices:
     agreements: AgreementService
     slicer_configuration: SlicerConfigurationService
     users: UserService
+    brands: BrandService
 
 
 @dataclass(frozen=True)
@@ -93,13 +98,14 @@ def build_app(parts: AppParts) -> FastAPI:
     app.add_middleware(
         AuthenticationMiddleware,
         verify=parts.verify,
-        policy=AccessPolicy(ACCESS),
+        policy=AccessPolicy(ACCESS, ALWAYS_ENFORCED),
         enforce=parts.enforce,
     )
     app.add_middleware(RequestContextMiddleware)
 
     app.include_router(health_router(parts.dependency_checks), prefix=API_PREFIX)
     app.include_router(file_router(services.files), prefix=API_PREFIX)
+    app.include_router(brand_router(services.brands), prefix=API_PREFIX)
     app.include_router(
         print_job_file_router(services.print_jobs, services.files, parts.caller),
         prefix=API_PREFIX,
@@ -127,6 +133,7 @@ def build_app(parts: AppParts) -> FastAPI:
         ),
     )
     mount_rpc(app, FileServiceASGIApplication(FileServiceImplementation(services.files)))
+    mount_rpc(app, BrandServiceASGIApplication(BrandServiceImplementation(services.brands)))
     mount_rpc(
         app,
         AgreementServiceASGIApplication(

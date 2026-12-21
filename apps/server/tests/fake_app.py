@@ -17,6 +17,8 @@ from api.common.authentication import Caller
 from api.common.models import DependencyCheck
 from api.domains.auth.repository import UserRepository
 from api.domains.auth.service import UserService
+from api.domains.brand.repository import BrandRepository
+from api.domains.brand.service import BrandService
 from api.domains.content_asset.repository import FileRepository
 from api.domains.content_asset.service import FileService
 from api.domains.fleet.printer_server import PrinterInfrastructure
@@ -30,6 +32,7 @@ from api.domains.queue.repository import PrinterQueueRepository
 from api.domains.queue.service import PrinterQueueService
 from api.infrastructure.agreement_memory import InMemoryAgreementRepository
 from api.infrastructure.auth.identity_directory_accounts import IdentityDirectoryAccounts
+from api.infrastructure.brand_memory import InMemoryBrandRepository
 from api.infrastructure.content_asset.file_store_files import FileStoreFiles
 from api.infrastructure.dev_data import (
     stub_files,
@@ -68,6 +71,7 @@ def fake_services(
     agreements: AgreementRepository | None = None,
     users: UserRepository | None = None,
     identity_directory: MemoryIdentityDirectory | None = None,
+    brands: BrandRepository | None = None,
 ) -> FakeServices:
     """Every service over an in-memory fake seeded from the development data, on a fixed clock.
     Pass a fake to replace the default one, such as a repository that raises Unavailable."""
@@ -101,6 +105,7 @@ def fake_services(
         agreements=AgreementService(agreements, documents, clock),
         slicer_configuration=SlicerConfigurationService(StubSliceProfiles()),
         users=UserService(users, accounts, clock),
+        brands=BrandService(brands or InMemoryBrandRepository(), clock),
     )
     return FakeServices(services, [storage, accounts])
 

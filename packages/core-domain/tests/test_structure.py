@@ -7,7 +7,7 @@ from pathlib import Path
 from core_domain.ddd import Entity
 
 PACKAGE = Path(__file__).resolve().parents[1] / "src" / "core_domain"
-NOT_DOMAINS = {"ddd", "ids"}
+NOT_DOMAINS = {"common", "ddd", "ids"}
 
 
 def domains() -> list[str]:

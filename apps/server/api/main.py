@@ -14,6 +14,7 @@ from api.common.health import raising_probe
 from api.common.models import DependencyCheck
 from api.common.settings import DevDataSettings, database_url
 from api.domains.auth.service import UserService
+from api.domains.brand.service import BrandService
 from api.domains.content_asset.service import FileService
 from api.domains.fleet.service import PrinterService
 from api.domains.legal.service import AgreementService
@@ -25,6 +26,7 @@ from api.infrastructure.auth.identity_directory_accounts import IdentityDirector
 from api.infrastructure.auth.identity_directory_settings import IdentitySettings
 from api.infrastructure.auth.oidc_access_tokens import OidcAccessTokens
 from api.infrastructure.auth.token_verifier_settings import AuthSettings
+from api.infrastructure.brand_sql import SqlBrandRepository
 from api.infrastructure.content_asset.file_store_files import FileStoreFiles
 from api.infrastructure.content_asset.file_store_settings import FileStoreSettings
 from api.infrastructure.dev_data import (
@@ -102,6 +104,7 @@ def production_parts() -> AppParts:
         clock,
     )
     slicer_configuration_service = SlicerConfigurationService(StubSliceProfiles())
+    brand_service = BrandService(SqlBrandRepository(database), clock)
 
     dependency_checks = {
         "file_storage": DependencyCheck(raising_probe(files.health_check)),
@@ -126,6 +129,7 @@ def production_parts() -> AppParts:
             agreements=agreement_service,
             slicer_configuration=slicer_configuration_service,
             users=user_service,
+            brands=brand_service,
         ),
         caller=user_resolver(user_service),
         verify=access_tokens.verify,

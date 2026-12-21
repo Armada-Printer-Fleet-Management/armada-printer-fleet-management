@@ -1,0 +1,58 @@
+syntax = "proto3";
+
+package server.v1;
+
+import "brand/v1/brand.proto";
+import "google/protobuf/timestamp.proto";
+
+// The installation's brand, served by the remote server. The apps load it as
+// GET /api/brand.css and GET /api/brand/logo/{theme}, which need no sign-in. Only admins
+// change it, even where the server does not enforce access otherwise.
+service BrandService {
+  // The brand, if one has been set.
+  rpc GetBrand(GetBrandRequest) returns (GetBrandResponse);
+  // Sets the whole brand. Admins only.
+  rpc UpdateBrand(UpdateBrandRequest) returns (UpdateBrandResponse);
+  // Removes the brand, so the apps draw the default themes. Admins only.
+  rpc DeleteBrand(DeleteBrandRequest) returns (DeleteBrandResponse);
+}
+
+// Asks for the brand.
+message GetBrandRequest {}
+
+// The brand.
+message GetBrandResponse {
+  // The brand. Unset when none has been set, and the apps draw the default themes.
+  brand.v1.Brand brand = 1;
+}
+
+// The whole brand to store. An unset logo or palette clears it.
+message UpdateBrandRequest {
+  // The organisation's name, or empty.
+  string name = 1;
+  // The logo. Refused with INVALID_ARGUMENT when unsafe, too large or not the format it claims.
+  brand.v1.BrandLogo logo = 2;
+  // Light colours; set together with dark.
+  brand.v1.BrandPalette light = 3;
+  // Dark colours; set together with light.
+  brand.v1.BrandPalette dark = 4;
+  // The time_status.updated_at of the brand this change was made from, or unset when there
+  // was none. Refused with FAILED_PRECONDITION when someone has changed it since.
+  google.protobuf.Timestamp expected_updated_at = 5;
+}
+
+// The stored brand.
+message UpdateBrandResponse {
+  // The brand as saved.
+  brand.v1.Brand brand = 1;
+}
+
+// Removes the brand.
+message DeleteBrandRequest {
+  // The time_status.updated_at of the brand being removed. Refused with FAILED_PRECONDITION
+  // when someone has changed it since.
+  google.protobuf.Timestamp expected_updated_at = 1;
+}
+
+// The brand is gone.
+message DeleteBrandResponse {}

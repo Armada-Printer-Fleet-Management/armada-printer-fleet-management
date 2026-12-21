@@ -9,7 +9,13 @@ from enum import StrEnum
 from starlette.routing import compile_path
 
 from api.common.authentication import Caller, Role
-from api.common.consts import API_PREFIX, FILES_PATH, PRINT_JOBS_PATH
+from api.common.consts import (
+    API_PREFIX,
+    BRAND_LOGO_PATH,
+    BRAND_STYLESHEET_PATH,
+    FILES_PATH,
+    PRINT_JOBS_PATH,
+)
 
 
 @dataclass(frozen=True)
@@ -55,6 +61,12 @@ ACCESS: Mapping[Endpoint, Allowed] = {
     rpc_service("FileService"): STUDENTS_AND_STAFF,
     # Everyone who uses the software accepts the agreements, whatever their role.
     rpc_service("AgreementService"): EVERY_ROLE,
+    # The brand is drawn before sign-in, on the sign-in page too; only admins change it.
+    Endpoint("GET", f"{API_PREFIX}{BRAND_STYLESHEET_PATH}"): PUBLIC,
+    Endpoint("GET", f"{API_PREFIX}{BRAND_LOGO_PATH}"): PUBLIC,
+    rpc_service("BrandService"): PUBLIC,
+    Endpoint("POST", f"{API_PREFIX}/server.v1.BrandService/UpdateBrand"): ADMINS,
+    Endpoint("POST", f"{API_PREFIX}/server.v1.BrandService/DeleteBrand"): ADMINS,
     rpc_service("PrinterService"): STAFF,
     # Students choose what to slice for. A type names no printer, so the fleet stays hidden.
     Endpoint("POST", f"{API_PREFIX}/server.v1.PrinterService/ListPrinterTypes"): STUDENTS_AND_STAFF,
@@ -69,6 +81,16 @@ ACCESS: Mapping[Endpoint, Allowed] = {
 }
 
 
+# Refused for anyone the table does not allow even while AUTH_ENFORCE is off, because each changes
+# what every user sees and nothing else stops a signed-in student from calling it.
+ALWAYS_ENFORCED: frozenset[Endpoint] = frozenset(
+    {
+        Endpoint("POST", f"{API_PREFIX}/server.v1.BrandService/UpdateBrand"),
+        Endpoint("POST", f"{API_PREFIX}/server.v1.BrandService/DeleteBrand"),
+    }
+)
+
+
 def _parameters(endpoint: Endpoint) -> int:
     return len(compile_path(endpoint.path)[2])
 
@@ -78,12 +100,26 @@ class AccessPolicy:
     the one with fewest path parameters, so a single procedure can override its whole service
     wherever it appears in the table."""
 
-    def __init__(self, access: Mapping[Endpoint, Allowed]) -> None:
+    def __init__(
+        self,
+        access: Mapping[Endpoint, Allowed],
+        always_enforced: frozenset[Endpoint] = frozenset(),
+    ) -> None:
         # Compiled once: the middleware runs before routing, so it matches the templates itself.
         self._rules: list[tuple[str, re.Pattern[str], Allowed]] = [
             (endpoint.method, compile_path(endpoint.path)[0], allowed)
             for endpoint, allowed in sorted(access.items(), key=lambda row: _parameters(row[0]))
         ]
+        self._always_enforced = [
+            (endpoint.method, compile_path(endpoint.path)[0]) for endpoint in always_enforced
+        ]
+
+    def always_enforced(self, method: str, path: str) -> bool:
+        """Whether a refusal here is rejected even when access is otherwise only logged."""
+        return any(
+            rule_method == method and pattern.match(path)
+            for rule_method, pattern in self._always_enforced
+        )
 
     def _allowed(self, method: str, path: str) -> Allowed:
         # Starlette answers HEAD on every GET route.
