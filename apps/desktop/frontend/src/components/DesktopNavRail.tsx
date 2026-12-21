@@ -63,8 +63,12 @@ function devItem(isActive: boolean) {
   );
 }
 
-export function DesktopNavRail() {
-  const [expanded, setExpanded] = useState(true);
+export function DesktopNavRail({
+  defaultExpanded = true,
+}: {
+  defaultExpanded?: boolean;
+}) {
+  const [expanded, setExpanded] = useState(defaultExpanded);
 
   return (
     <nav

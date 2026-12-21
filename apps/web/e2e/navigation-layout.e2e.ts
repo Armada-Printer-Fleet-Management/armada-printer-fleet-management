@@ -15,6 +15,8 @@ const expectOnEachPage = expect.configure({ soft: true });
 test('every main navigation page shows all of its content', async ({
   page,
 }) => {
+  // Every page at every size, which can pass the default time limit on a busy machine.
+  test.slow();
   // Layout does not depend on the theme, so one is enough.
   await openPage(page, '/', 'light');
   const links = page.getByRole('navigation').getByRole('link');

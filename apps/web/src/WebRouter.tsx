@@ -19,6 +19,11 @@ const TempPage = import.meta.env.DEV
     )
   : null;
 
+// Loaded on first visit, so the 3D library stays out of the bundle every other page downloads.
+const SlicerPage = lazy(() =>
+  import('./pages/SlicerPage').then((m) => ({ default: m.SlicerPage })),
+);
+
 export function WebRouter() {
   return (
     <BrowserRouter>
@@ -28,6 +33,26 @@ export function WebRouter() {
           element={<SignInCallbackPage />}
         />
         {/* The sign-in callback above is never gated, so signing in always completes. */}
+        {/* The slicer uses the whole window, so it sits outside the sidebar layout. */}
+        <Route
+          path={routePaths.slicer.path}
+          element={
+            <AgreementGate>
+              <Suspense
+                fallback={
+                  <p
+                    role="status"
+                    className="flex h-screen items-center justify-center text-muted-foreground"
+                  >
+                    Opening the slicer…
+                  </p>
+                }
+              >
+                <SlicerPage />
+              </Suspense>
+            </AgreementGate>
+          }
+        />
         <Route
           element={
             <AgreementGate>
