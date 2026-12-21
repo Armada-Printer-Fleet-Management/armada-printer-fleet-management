@@ -17,6 +17,7 @@ from armada_domains.fleet.service import PrinterService
 from armada_domains.legal.service import AgreementService
 from armada_domains.print_job.service import PrintJobService
 from armada_domains.print_preparation.service import SlicerConfigurationService
+from armada_domains.printer_console.service import PrinterConsoleService
 from armada_domains.queue.service import PrinterQueueService
 from armada_ipc import Ipc
 from armada_ipc._base import PROTO_CALL_MARKER, PROTO_RESPONSE_MARKER, IpcModule
@@ -90,6 +91,8 @@ EXPOSED_METHODS, EXPOSED_OBJECTS = exposed(
         theme_file=create_autospec(ThemeFile, instance=True),
         logs=LogsIpc(create_autospec(LogArchive, instance=True), lambda _: None, "test"),
         users=create_autospec(UserService, instance=True),
+        printer_console=create_autospec(PrinterConsoleService, instance=True),
+        choose_print_file=lambda: None,
     )
 )
 SWEPT_METHODS = swept_methods()

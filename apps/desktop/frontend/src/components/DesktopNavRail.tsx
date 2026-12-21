@@ -2,6 +2,7 @@ import {
   ChevronLeftIcon,
   cn,
   DevToolsIcon,
+  PrinterIcon,
   type IconProps,
   OrganizationLogo,
   ThemeSwitcher,
@@ -107,13 +108,22 @@ export function DesktopNavRail() {
       </ul>
       <ul className="mt-auto flex flex-col gap-1">
         {devToolsEnabled() && (
-          <RailLink
-            path={routePaths.temp.path}
-            label={routePaths.temp.label}
-            icon={DevToolsIcon}
-            expanded={expanded}
-            className={devItem}
-          />
+          <>
+            <RailLink
+              path={routePaths.printerConsole.path}
+              label={routePaths.printerConsole.label}
+              icon={PrinterIcon}
+              expanded={expanded}
+              className={devItem}
+            />
+            <RailLink
+              path={routePaths.temp.path}
+              label={routePaths.temp.label}
+              icon={DevToolsIcon}
+              expanded={expanded}
+              className={devItem}
+            />
+          </>
         )}
         {navRoutes
           .filter((route) => route.nav === 'footer')

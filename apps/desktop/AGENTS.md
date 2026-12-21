@@ -145,6 +145,12 @@ Picture: `docs/desktop.html#ipc`.
   returns the IPC root wrapped to announce it, which opens `SignInPrompt` (ui-kit's `SignInDialog`
   with the desktop's wording): reach the backend only
   through that root, never through `window.pywebview.api` directly.
+- **The printer console is the one place the desktop reaches a printer directly**, not through
+  the printer server. It is development-only: the frontend shows it only with dev tools on.
+  `armada_infrastructure/prusalink/` drives `plugins/prusalink` on its own event loop thread,
+  because the adapter is async and IPC calls are not; the login stays in that object's memory and
+  never crosses IPC back. Its `printer_console` port extends no `core_domain` repository base,
+  since the console's printer is not a fleet entity. Do not build product features on it.
 - **Authlib ships no types.** `backend/typings/authlib/` stubs only the calls the backend makes;
   widen it when using a new one.
 - **Names come from `packages/organization-info/organization.json`.** Window title, page
