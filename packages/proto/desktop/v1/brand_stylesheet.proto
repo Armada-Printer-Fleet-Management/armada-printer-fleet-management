@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+package desktop.v1;
+
+// The brand's CSS variables, which the desktop frontend applies before its first paint.
+message BrandStylesheet {
+  // GET /api/brand.css with its logos embedded, as last fetched. Empty draws the default themes.
+  string css = 1;
+  // False until the brand is first fetched, so the frontend can say it is setting up the theme.
+  bool cached = 2;
+}
