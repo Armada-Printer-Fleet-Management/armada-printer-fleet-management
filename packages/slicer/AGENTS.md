@@ -1,25 +1,26 @@
 # Agent Instructions: `packages/slicer/`
 
 `@armada/slicer`: the one way either client turns a model, or G-code it already has, into a
-`SliceResult` (G-code, toolpaths, a summary and violations). Headless; it holds no UI beyond the
-feature gate. The root `AGENTS.md` and `packages/slicer-engine/AGENTS.md` still apply in full.
+`SliceResult` (G-code, toolpaths, a summary and violations), and the slicer views both apps share
+(`./ui`). The root `AGENTS.md` and `packages/slicer-engine/AGENTS.md` still apply in full.
 
 ## Layout
 
-| Path | Owns |
-| --- | --- |
-| `src/index.ts` | The public API. Import only from here, `./react` or (temporarily) `./temp` |
-| `src/slicing/jobs.ts` | `sliceModel()` and `parseGcode()`, the two entry points |
-| `src/slicing/run-in-worker.ts` | One fresh module worker per job, the memory budget, abort |
-| `src/slicing/worker/` | `job-worker.ts` (the worker), `run-job.ts` (the job itself, runnable in Node), `protocol.ts`, `cura-cli.ts` |
-| `src/slicing/gcode/` | The G-code parser, toolpath builder and per-slicer dialects |
-| `src/slicing/mesh.ts`, `stl.ts` | A model's format (STL or OBJ, by content) and bounds, for placing it on the bed |
-| `src/slicing/read-file.ts` | File reads that also work over `file://` |
-| `src/validation/violations.ts` | `SlicerJobError` and the plain-language message for each `SlicerViolationCode` |
-| `src/features/react.tsx` | `SlicerFeatureProvider`, `SlicerFeatureGate`, `useSlicerFeature` (`./react`) |
-| `src/temp/` | TEMPORARY actions for both apps' dev page. Delete with `packages/ui-kit/src/temp/` |
-| `src/gen/` | Generated from `buf.gen.slicer_ts.yaml`. Gitignored, never edited |
-| `scripts/generate-test-gcode.*` | Writes the G-code test prints in `packages/sample-prints/test/` |
+| Path                            | Owns                                                                                                                                                                                        |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/index.ts`                  | The public API. Import only from here, `./react`, `./ui` or (temporarily) `./temp`                                                                                                          |
+| `src/slicing/jobs.ts`           | `sliceModel()` and `parseGcode()`, the two entry points                                                                                                                                     |
+| `src/slicing/run-in-worker.ts`  | One fresh module worker per job, the memory budget, abort                                                                                                                                   |
+| `src/slicing/worker/`           | `job-worker.ts` (the worker), `run-job.ts` (the job itself, runnable in Node), `protocol.ts`, `cura-cli.ts`                                                                                 |
+| `src/slicing/gcode/`            | The G-code parser, toolpath builder and per-slicer dialects                                                                                                                                 |
+| `src/slicing/mesh.ts`, `stl.ts` | A model's format (STL or OBJ, by content) and bounds, for placing it on the bed                                                                                                             |
+| `src/slicing/read-file.ts`      | File reads that also work over `file://`                                                                                                                                                    |
+| `src/validation/violations.ts`  | `SlicerJobError` and the plain-language message for each `SlicerViolationCode`                                                                                                              |
+| `src/features/react.tsx`        | `SlicerFeatureProvider`, `SlicerFeatureGate`, `useSlicerFeature` (`./react`)                                                                                                                |
+| `src/ui/`                       | The shared slicer views (`./ui`): `model/` reads a model for display, `viewport/` the three.js 3D view and its toolbar, `shell/` the page frame, printer picker and the pages' shared parts |
+| `src/temp/`                     | TEMPORARY actions for both apps' dev page. Delete with `packages/ui-kit/src/temp/`                                                                                                          |
+| `src/gen/`                      | Generated from `buf.gen.slicer_ts.yaml`. Gitignored, never edited                                                                                                                           |
+| `scripts/generate-test-gcode.*` | Writes the G-code test prints in `packages/sample-prints/test/`                                                                                                                             |
 
 ## Rules
 
@@ -44,11 +45,21 @@ feature gate. The root `AGENTS.md` and `packages/slicer-engine/AGENTS.md` still 
   `index.ts`. G-code from an unknown slicer still parses, by geometry, as `EXTRUSION_UNKNOWN`.
 - **Models are STL or OBJ, and the engine reads both itself.** Never convert between them here; a
   new format is supported only when the engine loads it, named by its extension in `cura-cli.ts`.
-- **React stays in `./react`**, so the worker bundle never pulls React in.
+- **React and three stay in `./react` and `./ui`**, so the worker bundle never pulls them in.
+- **`./ui` holds no routing and never reaches the server itself.** Pages pass in files, and the
+  function that lists printer types (`usePrinterTypes`), so web and desktop keep their own
+  transport. A widget with nothing slicer-specific belongs in `packages/ui-kit`.
+- **The 3D view draws only theme colours**, read from the viewport tokens by `theme-colours.ts`,
+  never a literal colour: `check_ui_theme.py` scans this package.
+- **The scene uses printer axes**: millimetres, Z up, origin at the bed centre, where the engine
+  centres a model's footprint. It draws on demand, never in a constant loop.
+- **Both apps' stylesheets `@source` this package**, so Tailwind sees the classes in `src/ui`.
 - **Both apps need `worker: { format: 'es' }`** in `vite.config.ts`: the job worker is a module.
 
 ## Building on this
 
+- **A new view or panel** goes in `src/ui/` and fills a `SlicerShell` slot; a 3D overlay adds to
+  `SlicerScene` in `src/ui/viewport/scene.ts`.
 - **A 3D or layer view** reads `SliceResult.toolpaths`: typed arrays laid out as `types.ts` documents,
   with one `ToolpathFeature` per segment. Draw from them directly; never convert them to objects.
   Toolpaths never cross IPC or the network.
@@ -75,11 +86,11 @@ the parser reads from that G-code. G-code never ships in an app; it is for tests
 
 ## Commands
 
-| Task | Command |
-| --- | --- |
-| Generate the code | `python scripts/generate_proto.py buf.gen.slicer_ts.yaml --node-modules packages/slicer/node_modules` |
-| Tests | `pnpm --dir packages/slicer test` |
-| Types, lint | `pnpm --dir packages/slicer typecheck`, `pnpm --dir packages/slicer lint` |
-| Regenerate the test print | `pnpm --dir packages/slicer generate:test-gcode` (dev stack up) |
+| Task                      | Command                                                                                               |
+| ------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Generate the code         | `python scripts/generate_proto.py buf.gen.slicer_ts.yaml --node-modules packages/slicer/node_modules` |
+| Tests                     | `pnpm --dir packages/slicer test`                                                                     |
+| Types, lint               | `pnpm --dir packages/slicer typecheck`, `pnpm --dir packages/slicer lint`                             |
+| Regenerate the test print | `pnpm --dir packages/slicer generate:test-gcode` (dev stack up)                                       |
 
 Picture: `docs/slicer-engine.html`.
