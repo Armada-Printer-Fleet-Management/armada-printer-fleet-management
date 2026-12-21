@@ -99,6 +99,12 @@ export {
   type FileDropTargetProps,
 } from './components/file-drop-target';
 export {
+  announceBrandChange,
+  type Brand,
+  installedBrand,
+  useInstalledBrand,
+} from './theme/brand';
+export {
   isThemePreference,
   ThemeProvider,
   themePreferences,

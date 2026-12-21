@@ -38,6 +38,23 @@ same change**, and check the component when you change its skeleton.
 - **Say what you found** when you hand the work over: which skeletons you checked, and any you
   could not check in a browser.
 
+## Brand
+
+- An installation's brand is server state, set by an admin. The server builds it into
+  `GET /api/brand.css`: the 11 `--brand-*` colours of `defaults.css` as `light-dark()`, plus
+  `--brand-name` and `--brand-logo-light`/`-dark`, which link `/api/brand/logo/<theme>` (SVG or
+  PNG). Without a brand the stylesheet is empty, so the defaults apply.
+- The web app links it render-blocking (injected by `apps/web/vite.config.ts`); the desktop gets
+  it over IPC from its cache, logos embedded, and puts it in a `<style>` before the first render.
+- **Never put a logo in the web app's CSS as a `data:` URL:** its Content Security Policy blocks
+  them, and only on a deployed site.
+- `installedBrand()` in `src/theme/brand.ts` reads the name and logos. On the web the brand never
+  changes while a page is open. The desktop's can arrive from the server after the first render:
+  it calls `announceBrandChange()` after replacing the stylesheet, and `useInstalledBrand()` reads
+  the brand again. Draw the brand through that hook. `OrganizationLogo` draws the logo; the web
+  sidebar shows the name in place of the product name.
+- **Brands are not checked for contrast.** Only the default themes are guaranteed WCAG AA.
+
 ## Accessibility: WCAG AA
 
 `python scripts/check_ui_theme.py` runs in the pre-push hook and CI. It fails on literal colours

@@ -13,6 +13,8 @@ import {
   unreachableContent,
 } from '@armada/ui-tests';
 
+import { serveNoBrand } from './brand';
+
 const SLICER = '/slicer';
 const SAMPLE_PRINTS = new URL(
   '../../../packages/sample-prints/',
@@ -75,6 +77,7 @@ async function mockPrinterTypes(page: Page) {
 
 async function openSlicer(page: Page, theme: (typeof themes)[number]) {
   await mockPrinterTypes(page);
+  await serveNoBrand(page);
   await openPage(page, SLICER, theme);
   await expect(page.getByRole('combobox', { name: 'Printer' })).toBeVisible();
 }

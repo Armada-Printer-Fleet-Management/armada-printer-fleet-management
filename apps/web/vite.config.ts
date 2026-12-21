@@ -1,4 +1,4 @@
-import { defineConfig, searchForWorkspaceRoot } from 'vite';
+import { defineConfig, type Plugin, searchForWorkspaceRoot } from 'vite';
 import react from '@vitejs/plugin-react';
 import * as path from 'path';
 import tailwindcss from '@tailwindcss/vite';
@@ -13,6 +13,24 @@ import pkg from './package.json';
 
 const { title } = read(OrganizationInfoSchema);
 
+/**
+ * Links the brand the server builds from its database, render-blocking so the first paint is
+ * already branded. Injected rather than written in index.html, so the build does not try to
+ * bundle a file only the running server has.
+ */
+function brandStylesheet(): Plugin {
+  return {
+    name: 'armada-brand',
+    transformIndexHtml: () => [
+      {
+        tag: 'link',
+        attrs: { rel: 'stylesheet', href: '/api/brand.css' },
+        injectTo: 'head',
+      },
+    ],
+  };
+}
+
 export default defineConfig({
   plugins: [
     react(),
@@ -20,6 +38,7 @@ export default defineConfig({
     slicerEngine(),
     samplePrints(),
     legalDocuments(),
+    brandStylesheet(),
     {
       name: 'organization-title',
       transformIndexHtml: {

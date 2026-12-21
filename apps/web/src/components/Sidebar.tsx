@@ -7,9 +7,10 @@ import {
   LogOutIcon,
   OrganizationLogo,
   ThemeSwitcher,
+  useInstalledBrand,
   type IconProps,
 } from '@armada/ui-kit';
-import { type ComponentType, useState } from 'react';
+import { type ComponentType, useEffect, useState } from 'react';
 import { NavLink } from 'react-router';
 
 import { useAuth } from '../lib/auth-context';
@@ -27,6 +28,16 @@ const itemClass = cn(
 function wordmarkParts(title: string) {
   const [name = title, ...rest] = title.split(' - ');
   return { name, tagline: rest.join(' - ') };
+}
+
+// The sidebar is 240px wide: a name longer than these steps down a size, then wraps to two lines.
+const largeWordmarkLength = 8;
+const mediumWordmarkLength = 16;
+
+function wordmarkSize(name: string) {
+  if (name.length <= largeWordmarkLength) return 'text-4xl uppercase';
+  if (name.length <= mediumWordmarkLength) return 'text-2xl';
+  return 'text-xl';
 }
 
 interface SidebarLinkProps {
@@ -121,7 +132,14 @@ function devItem(isActive: boolean) {
 }
 
 export function Sidebar({ onNewPrint }: { onNewPrint?: () => void }) {
-  const { name, tagline } = wordmarkParts(read(OrganizationInfoSchema).title);
+  const { name: productName, tagline } = wordmarkParts(
+    read(OrganizationInfoSchema).title,
+  );
+  const name = useInstalledBrand().name ?? productName;
+
+  useEffect(() => {
+    document.title = tagline ? `${name} - ${tagline}` : name;
+  }, [name, tagline]);
 
   return (
     <nav
@@ -130,7 +148,12 @@ export function Sidebar({ onNewPrint }: { onNewPrint?: () => void }) {
     >
       <div className="flex flex-col items-center pt-4 text-center">
         <OrganizationLogo alt="" className="mb-2 size-12" />
-        <p className="text-4xl leading-none font-black text-primary uppercase">
+        <p
+          className={cn(
+            'line-clamp-2 leading-none font-black break-words text-primary',
+            wordmarkSize(name),
+          )}
+        >
           {name}
         </p>
         {tagline && (
