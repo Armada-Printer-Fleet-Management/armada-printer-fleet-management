@@ -2735,14 +2735,6 @@
         "additionalProperties": false,
         "description": "The changes to make to a user. Only the fields that are set are changed.",
         "properties": {
-          "email": {
-            "description": "New email address. Unset leaves it unchanged.",
-            "title": "email",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "firstName": {
             "description": "New given name. Unset leaves it unchanged.",
             "title": "first_name",

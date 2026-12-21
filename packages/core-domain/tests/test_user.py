@@ -349,3 +349,59 @@ def test_change_role_refuses_an_expiry_for_any_other_role(role: UserRole) -> Non
         user.change_role(role, LATER, NOW)
 
     assert (user.role, user.expires_at) == (UserRole.GUEST, LATER)
+
+
+# Updating details
+
+
+@pytest.mark.parametrize(
+    ("change", "expected"),
+    [
+        ({"first_name": "Renamed"}, ("Renamed", "Last")),
+        ({"last_name": "Renamed"}, ("First", "Renamed")),
+    ],
+    ids=["first name", "last name"],
+)
+def test_update_details_changes_only_the_given_name(
+    change: dict[str, str], expected: tuple[str, str]
+) -> None:
+    user = create()
+    names: dict[str, str | None] = {"first_name": None, "last_name": None}
+
+    user.update_details(**{**names, **change}, now=LATER)
+
+    assert (user.first_name, user.last_name) == expected
+    assert user.email == "user@example.com"
+    assert user.updated_at == LATER
+
+
+@pytest.mark.parametrize(
+    ("first_name", "last_name"),
+    [(None, None), ("First", "Last")],
+    ids=["nothing given", "the same names"],
+)
+def test_update_details_refuses_a_change_to_nothing(
+    first_name: str | None, last_name: str | None
+) -> None:
+    user = create()
+
+    with pytest.raises(RuleViolation):
+        user.update_details(first_name, last_name, LATER)
+
+    assert user.updated_at == NOW
+
+
+@pytest.mark.parametrize(
+    ("first_name", "last_name"),
+    [("x" * (MAX_NAME_LENGTH + 1), None), (None, "x" * (MAX_NAME_LENGTH + 1))],
+    ids=["first name too long", "last name too long"],
+)
+def test_update_details_refuses_a_name_over_the_limit_and_changes_nothing(
+    first_name: str | None, last_name: str | None
+) -> None:
+    user = create()
+
+    with pytest.raises(RuleViolation):
+        user.update_details(first_name, last_name, LATER)
+
+    assert (user.first_name, user.last_name, user.updated_at) == ("First", "Last", NOW)

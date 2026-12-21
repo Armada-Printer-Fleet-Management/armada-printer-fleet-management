@@ -1,9 +1,11 @@
-"""Scope, record and check the /pr-ddd architecture review of the current commit.
+"""Scope, record and check the agent reviews of the current commit: /pr-ddd and /pr-ui-quality.
 
-The review itself is an agent's judgement; everything around it is deterministic so the
-pre-push hook can rely on it without spending tokens:
+Each review is an agent's judgement; everything around it is deterministic so the
+pre-push hook can rely on it without spending tokens. Every command takes --review
+(`ddd`, the default, or `ui-quality`), which picks the files in scope, the verdict
+store and the override variable:
 
-    scope    the source files changed since the branch's base, as JSON: the nearest pushed
+    scope    the files in scope changed since the branch's base, as JSON: the nearest pushed
              branch it builds on (the PR below it in a stack), else where it left main
     diff     the unified diff of only those files, which is all the reviewer reads
              (both take --worktree to preview uncommitted work, which is never recorded)
@@ -16,9 +18,10 @@ Verdicts live under the git common directory, so every worktree of a clone share
 and are keyed by tree hash: rewording or re-squashing a commit keeps its verdict, while
 any change to the code needs a new one.
 
-The verdict is derived here from the findings, never taken from the reviewer: any finding
-of severity "violation" fails. A failure is overridden for one push with
-ARMADA_DDD_OVERRIDE="<reason>", which is recorded beside the verdict.
+The verdict is derived here from the findings and score, never taken from the reviewer: a
+finding of severity "violation", or a score below MIN_SCORE, fails. A failure is overridden
+for one push with the review's override variable set to a reason, which is recorded beside
+the verdict.
 
 Standard library only, by design: this runs from git hooks before dependencies exist.
 """
@@ -28,14 +31,17 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import cast
 
 # Every layer is in scope: the violation to catch is often domain logic in the wrong place.
-SCOPED_SUFFIXES = (".py", ".ts", ".tsx", ".proto")
+DDD_SUFFIXES = (".py", ".ts", ".tsx", ".proto")
 # Tests and generated code follow from the code under review; reading them only costs tokens.
 SKIPPED_PARTS = {
     "tests",
@@ -56,8 +62,68 @@ SKIPPED_NAME_ENDINGS = (
     ".d.ts",
 )
 
+# Markup and styles are always UI. A plain .ts file is UI only in a frontend and only when it
+# draws something, so logic modules and generated clients are not reviewed for design.
+UI_SUFFIXES = (".tsx", ".css", ".html")
+UI_FRONTENDS = (
+    "apps/web/",
+    "apps/desktop/frontend/",
+    "packages/ui-kit/",
+    "packages/slicer/",
+)
+UI_SKIPPED_PARTS = (SKIPPED_PARTS - {"migrations"}) | {"docs", "fonts"}
+STYLING_IN_CODE = re.compile(
+    r"className|style\b|#[0-9a-fA-F]{3,8}\b|\b(?:rgb|hsl|oklch)a?\("
+)
+
 SEVERITIES = {"violation", "warning"}
-OVERRIDE_ENV = "ARMADA_DDD_OVERRIDE"
+# A score below this fails the review even with no violation, so a pile of warnings cannot be
+# waved through. Four warnings (80) pass; five (75) fail.
+MIN_SCORE = 80
+
+
+@dataclass(frozen=True)
+class Review:
+    name: str
+    command: str
+    store: str
+    override_env: str
+    # (path, read the file's text) -> whether the review covers this file.
+    in_scope: Callable[[str, Callable[[], str]], bool]
+
+
+def is_ddd_scoped(path: str, _text: Callable[[], str]) -> bool:
+    name = Path(path).name
+    if not path.endswith(DDD_SUFFIXES) or name.endswith(SKIPPED_NAME_ENDINGS):
+        return False
+    if name.startswith("test_"):
+        return False
+    return not any(part in SKIPPED_PARTS for part in Path(path).parts)
+
+
+def is_ui_scoped(path: str, text: Callable[[], str]) -> bool:
+    name = Path(path).name
+    if name.endswith(SKIPPED_NAME_ENDINGS) or name.startswith("test_"):
+        return False
+    if any(part in UI_SKIPPED_PARTS for part in Path(path).parts):
+        return False
+    if path.endswith(UI_SUFFIXES):
+        return True
+    if path.endswith(".ts") and path.startswith(UI_FRONTENDS):
+        return STYLING_IN_CODE.search(text()) is not None
+    return False
+
+
+REVIEWS = {
+    "ddd": Review("ddd", "/pr-ddd", "pr-ddd", "ARMADA_DDD_OVERRIDE", is_ddd_scoped),
+    "ui-quality": Review(
+        "ui-quality",
+        "/pr-ui-quality",
+        "pr-ui-quality",
+        "ARMADA_UI_QUALITY_OVERRIDE",
+        is_ui_scoped,
+    ),
+}
 
 
 class InvalidReview(ValueError):
@@ -116,41 +182,50 @@ def head_tree() -> str:
     return git("rev-parse", "HEAD^{tree}")
 
 
-def is_scoped(path: str) -> bool:
-    name = Path(path).name
-    if not path.endswith(SCOPED_SUFFIXES) or name.endswith(SKIPPED_NAME_ENDINGS):
-        return False
-    if name.startswith("test_"):
-        return False
-    return not any(part in SKIPPED_PARTS for part in Path(path).parts)
+def committed_text(path: str) -> str:
+    return git("show", f"HEAD:{path}")
 
 
-def scoped_files(base: str) -> list[str]:
+def working_text(path: str) -> str:
+    return Path(path).read_text(encoding="utf-8", errors="replace")
+
+
+def scoped_files(review: Review, base: str) -> list[str]:
     changed = git(
         "diff", "--name-only", "--diff-filter=ACMR", base, "HEAD"
     ).splitlines()
-    return [path for path in changed if is_scoped(path)]
+    return [
+        path
+        for path in changed
+        if review.in_scope(path, lambda path=path: committed_text(path))
+    ]
 
 
-def worktree_files(base: str) -> tuple[list[str], list[str]]:
+def working_scoped(review: Review, paths: list[str]) -> list[str]:
+    return [
+        path
+        for path in paths
+        if Path(path).is_file()
+        and review.in_scope(path, lambda path=path: working_text(path))
+    ]
+
+
+def worktree_files(review: Review, base: str) -> tuple[list[str], list[str]]:
     """Scoped files differing from the base in the working tree: (tracked, untracked)."""
     tracked = git("diff", "--name-only", "--diff-filter=ACMR", base).splitlines()
     untracked = git("ls-files", "--others", "--exclude-standard").splitlines()
-    return (
-        [path for path in tracked if is_scoped(path)],
-        [path for path in untracked if is_scoped(path)],
-    )
+    return working_scoped(review, tracked), working_scoped(review, untracked)
 
 
-def verdict_dir() -> Path:
+def verdict_dir(review: Review) -> Path:
     common = Path(git("rev-parse", "--git-common-dir"))
     if not common.is_absolute():
         common = Path(git("rev-parse", "--show-toplevel")) / common
-    return common / "armada" / "pr-ddd"
+    return common / "armada" / review.store
 
 
-def verdict_path(tree: str) -> Path:
-    return verdict_dir() / f"{tree}.json"
+def verdict_path(review: Review, tree: str) -> Path:
+    return verdict_dir(review) / f"{tree}.json"
 
 
 def validate_findings(raw: object) -> list[dict[str, object]]:
@@ -196,7 +271,9 @@ def validate_review(raw: object) -> dict[str, object]:
         raise InvalidReview("model must name the reviewing model")
 
     findings = validate_findings(review.get("findings"))
-    failed = any(finding["severity"] == "violation" for finding in findings)
+    failed = score < MIN_SCORE or any(
+        finding["severity"] == "violation" for finding in findings
+    )
     return {
         "verdict": "fail" if failed else "pass",
         "score": score,
@@ -206,24 +283,25 @@ def validate_review(raw: object) -> dict[str, object]:
     }
 
 
-def load_verdict(tree: str) -> dict[str, object] | None:
-    path = verdict_path(tree)
+def load_verdict(review: Review, tree: str) -> dict[str, object] | None:
+    path = verdict_path(review, tree)
     if not path.is_file():
         return None
     return cast(dict[str, object], json.loads(path.read_text(encoding="utf-8")))
 
 
 def command_scope(args: argparse.Namespace) -> int:
+    review: Review = args.review
     base = merge_base()
     if args.worktree:
-        tracked, untracked = worktree_files(base)
+        tracked, untracked = worktree_files(review, base)
         preview = {"base": base, "preview": True, "files": tracked + untracked}
         print(json.dumps(preview, indent=2))
         return 0
-    files = scoped_files(base)
+    files = scoped_files(review, base)
     edited = git("diff", "--name-only", "HEAD").splitlines()
     untracked = git("ls-files", "--others", "--exclude-standard").splitlines()
-    dirty = [path for path in edited + untracked if is_scoped(path)]
+    dirty = working_scoped(review, edited + untracked)
     print(
         json.dumps(
             {"base": base, "tree": head_tree(), "files": files, "uncommitted": dirty},
@@ -234,61 +312,64 @@ def command_scope(args: argparse.Namespace) -> int:
 
 
 def command_diff(args: argparse.Namespace) -> int:
+    review: Review = args.review
     base = merge_base()
     if args.worktree:
-        tracked, untracked = worktree_files(base)
+        tracked, untracked = worktree_files(review, base)
         if tracked:
             print(git("diff", "--unified=3", base, "--", *tracked))
         for path in untracked:
             print(f"=== new file, not yet tracked: {path}")
             print(Path(path).read_text(encoding="utf-8"))
         return 0
-    files = scoped_files(base)
+    files = scoped_files(review, base)
     if files:
         print(git("diff", "--unified=3", base, "HEAD", "--", *files))
     return 0
 
 
-def command_record(_: argparse.Namespace) -> int:
+def command_record(args: argparse.Namespace) -> int:
+    review: Review = args.review
     try:
-        review = validate_review(json.loads(sys.stdin.read()))
+        verdict = validate_review(json.loads(sys.stdin.read()))
     except (InvalidReview, json.JSONDecodeError) as error:
         print(f"Review rejected: {error}", file=sys.stderr)
         return 2
 
     tree = head_tree()
-    review["tree"] = tree
-    review["base"] = merge_base()
-    review["recorded_at"] = datetime.now(UTC).isoformat(timespec="seconds")
+    verdict["tree"] = tree
+    verdict["base"] = merge_base()
+    verdict["recorded_at"] = datetime.now(UTC).isoformat(timespec="seconds")
 
-    path = verdict_path(tree)
+    path = verdict_path(review, tree)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(review, indent=2) + "\n", encoding="utf-8")
+    path.write_text(json.dumps(verdict, indent=2) + "\n", encoding="utf-8")
     print(
-        f"{review['verdict']} (score {review['score']}) recorded for tree {tree[:12]}"
+        f"{verdict['verdict']} (score {verdict['score']}) recorded for tree {tree[:12]}"
     )
     return 0
 
 
-def command_check(_: argparse.Namespace) -> int:
-    if not scoped_files(merge_base()):
-        print("not applicable: no source code changes")
+def command_check(args: argparse.Namespace) -> int:
+    review: Review = args.review
+    if not scoped_files(review, merge_base()):
+        print("not applicable: no code changes in this review's scope")
         return 0
 
     tree = head_tree()
-    verdict = load_verdict(tree)
+    verdict = load_verdict(review, tree)
     if verdict is not None and verdict.get("verdict") == "pass":
         print(f"pass, score {verdict.get('score')}, for tree {tree[:12]}")
         return 0
 
-    reason = os.environ.get(OVERRIDE_ENV, "").strip()
+    reason = os.environ.get(review.override_env, "").strip()
     if reason:
         record = {
             "tree": tree,
             "reason": reason,
             "verdict": verdict and verdict.get("verdict"),
         }
-        path = verdict_dir() / f"{tree}.override.json"
+        path = verdict_dir(review) / f"{tree}.override.json"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
         print(f"OVERRIDDEN: {reason}")
@@ -296,24 +377,31 @@ def command_check(_: argparse.Namespace) -> int:
         return 0
 
     if verdict is None:
-        print(f"No /pr-ddd review for this commit (tree {tree[:12]}).")
-        print("Run /pr-ddd, or /pr-precheck which runs it.")
+        print(f"No {review.command} review for this commit (tree {tree[:12]}).")
+        print(f"Run {review.command}, or /pr-precheck which runs it.")
     else:
         violations = [
             finding
             for finding in cast(list[dict[str, object]], verdict.get("findings", []))
             if finding.get("severity") == "violation"
         ]
-        print(f"/pr-ddd found {len(violations)} violation(s):")
+        score = cast(int, verdict.get("score"))
+        print(
+            f"{review.command} failed: score {score} (minimum {MIN_SCORE}), "
+            f"{len(violations)} violation(s):"
+        )
         for finding in violations:
             location = f"{finding.get('file')}:{finding.get('line') or ''}".rstrip(":")
             print(f"  {location}  {finding.get('rule')}: {finding.get('explanation')}")
-    print(f'To push anyway: {OVERRIDE_ENV}="<why the review is wrong>" git push')
+    print(
+        f'To push anyway: {review.override_env}="<why the review is wrong>" git push'
+    )
     return 1
 
 
 def command_inherit(args: argparse.Namespace) -> int:
-    source = load_verdict(args.tree)
+    review: Review = args.review
+    source = load_verdict(review, args.tree)
     if source is None or source.get("verdict") != "pass":
         print(
             f"Tree {args.tree[:12]} has no passing verdict to inherit.", file=sys.stderr
@@ -322,7 +410,7 @@ def command_inherit(args: argparse.Namespace) -> int:
     reviewed = cast(str, source.get("base"))
     if git("merge-base", "HEAD", reviewed) != reviewed:
         print(
-            "HEAD does not build on the reviewed base; run /pr-ddd instead.",
+            f"HEAD does not build on the reviewed base; run {review.command} instead.",
             file=sys.stderr,
         )
         return 1
@@ -330,15 +418,15 @@ def command_inherit(args: argparse.Namespace) -> int:
     tree = head_tree()
     inherited = {**source, "tree": tree, "inherited_from": args.tree}
     inherited["recorded_at"] = datetime.now(UTC).isoformat(timespec="seconds")
-    verdict_path(tree).write_text(
+    verdict_path(review, tree).write_text(
         json.dumps(inherited, indent=2) + "\n", encoding="utf-8"
     )
     print(f"pass inherited from tree {args.tree[:12]} for tree {tree[:12]}")
     return 0
 
 
-def command_show(_: argparse.Namespace) -> int:
-    verdict = load_verdict(head_tree())
+def command_show(args: argparse.Namespace) -> int:
+    verdict = load_verdict(args.review, head_tree())
     if verdict is None:
         print("No verdict recorded for this commit.")
         return 1
@@ -348,7 +436,13 @@ def command_show(_: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Scope, record and check /pr-ddd verdicts."
+        description="Scope, record and check /pr-ddd and /pr-ui-quality verdicts."
+    )
+    parser.add_argument(
+        "--review",
+        choices=sorted(REVIEWS),
+        default="ddd",
+        help="which review to work on (default: ddd); give it before the command",
     )
     parser.add_argument(
         "--repo",
@@ -377,6 +471,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     inherit.set_defaults(handler=command_inherit)
     args = parser.parse_args(argv)
+    args.review = REVIEWS[args.review]
     if args.repo is not None:
         os.chdir(args.repo)
     return cast(int, args.handler(args))

@@ -305,18 +305,21 @@ branch whose history has become unmanageable. Never merge `main` into a branch â
 stack, with every PR carrying that ticket. The exception to one commit is when parts of the change
 will need cherry-picking separately; keep those as their own commits.
 
-**Finished work goes out through `/pr-precheck`.** It runs `/pr-ddd`, every pre-push check and
+**Finished work goes out through `/pr-precheck`.** It runs `/pr-ddd`, `/pr-ui-quality`, every pre-push check and
 `/pr-split`, then builds one squashed commit per PR, pushes, and opens the PRs. Suggest a PR stack
 only there, once the work is done; never reshape branches or suggest a split mid-work. A stack is a
 native GitHub stacked pull request, made with the `gh stack` extension: each PR is based on the one
 before, and GitHub's stack merge lands them together. Split for cohesion, not size: there is no
 line limit.
 
-**The pre-push hook blocks code changes without a passing `/pr-ddd` verdict.** The verdict is
-keyed to the commit's tree and stored under the git common directory by `scripts/ddd_verdict.py`,
-so the hook spends no tokens. When the review is wrong, push once with
-`ARMADA_DDD_OVERRIDE="<reason>" git push` and put the reason in the PR description. Never set the
-override on the developer's behalf.
+**The pre-push hook blocks code changes without a passing `/pr-ddd` verdict, and UI changes without
+a passing `/pr-ui-quality` verdict.** `/pr-ui-quality` judges design consistency, theming and the
+Laws of UX, which the deterministic UI checks cannot. A review fails on any violation or a score
+below 80, so a few warnings pass and a pile of them does not. Each verdict is keyed to the commit's
+tree and stored under the git common directory by `scripts/review_verdict.py`, so the hook spends no
+tokens. When a review is wrong, push once with `ARMADA_DDD_OVERRIDE="<reason>" git push` or
+`ARMADA_UI_QUALITY_OVERRIDE="<reason>" git push` and put the reason in the PR description. Never set
+an override on the developer's behalf.
 
 **The pre-push hook runs only fast checks, only for projects changed since `origin/main` and
 their dependents; add slow or Docker/browser/WASM gates with `require_exhaustive` (CI-only unless
@@ -468,9 +471,10 @@ that a component's loading skeletons still match it, due on every UI change.
 | Layer contracts               | `uv run --directory <project> lint-imports` |
 | Sync agent config             | `python scripts/sync_agent_config.py`                                 |
 | Export AI audit log           | `python scripts/export_ai_audit.py`                                   |
-| Push finished work as PRs     | `/pr-precheck` (runs `/pr-ddd`, the pre-push checks and `/pr-split`)  |
+| Push finished work as PRs     | `/pr-precheck` (runs `/pr-ddd`, `/pr-ui-quality`, the pre-push checks and `/pr-split`) |
 | Every pre-push check, locally | `PRE_PUSH_ALL=1 PRE_PUSH_EXHAUSTIVE=1 bash .githooks/pre-push` (needs Docker running) |
-| DDD verdict for this commit   | `python scripts/ddd_verdict.py check` (also `scope`, `diff`, `show`)  |
+| DDD verdict for this commit   | `python scripts/review_verdict.py check` (also `scope`, `diff`, `show`) |
+| UI quality verdict, this commit | `python scripts/review_verdict.py --review ui-quality check` (same commands) |
 | UI theme meets WCAG standards | `python scripts/check_ui_theme.py` (`--verbose` lists every pair)      |
 | Repository script tests       | `python -m unittest discover -s scripts/tests` (standard library only) |
 | Fetch the slicer engine        | `python scripts/fetch_slicer_engine.py` (`--check` offline; `--require-attestation` in CI) |
@@ -481,6 +485,7 @@ that a component's loading skeletons still match it, due on every UI change.
 | Slicer tests                   | `pnpm --dir packages/slicer test`                                    |
 | UI kit tests                   | `pnpm --dir packages/ui-kit test`                                    |
 | Web tests                      | `pnpm --dir apps/web exec vitest run`                                |
+| Browser (Playwright) tests     | `pnpm --dir packages/ui-tests test:browser` (ui-kit), `pnpm --dir apps/web test:browser` (web); once per machine: `pnpm --dir packages/ui-tests exec playwright install chromium` |
 | Regenerate the test G-code     | `pnpm --dir packages/slicer generate:test-gcode` (dev stack up)      |
 | Read a decision               | Atlassian MCP server, configured in `.mcp.json`                       |
 | Desktop Python deps           | `uv sync --project apps/desktop/backend`                              |

@@ -208,3 +208,36 @@ def test_extending_a_guests_expiry_keeps_their_keycloak_role(
 
     assert body["user"]["expiresAt"] == "2099-06-01T00:00:00Z"
     assert "guest" in keycloak_users.realm_roles(account["id"])
+
+
+def _update(client: TestClient, user_id: Json, fields: Json, expect: int = 200) -> Json:
+    return post(client, f"{_USERS}/UpdateUser", {"userId": user_id, **fields}, expect)
+
+
+def test_a_name_change_is_stored_and_reaches_keycloak_keeping_the_email(
+    app_client: TestClient, keycloak_users: KeycloakUsers
+) -> None:
+    request = new_user()
+    created = post(app_client, f"{_USERS}/CreateUser", request)["user"]
+
+    updated = _update(app_client, created["id"], {"firstName": "New", "lastName": "Name"})["user"]
+    fetched = post(app_client, f"{_USERS}/GetUser", {"userId": created["id"]})["user"]
+
+    assert updated == fetched
+    assert (fetched["email"], fetched["firstName"], fetched["lastName"]) == (
+        request["email"],
+        "New",
+        "Name",
+    )
+    [account] = keycloak_users.with_email(request["email"])
+    assert (account["username"], account["firstName"], account["lastName"]) == (
+        request["email"],
+        "New",
+        "Name",
+    )
+
+
+def test_updating_an_unknown_user_is_not_found(app_client: TestClient) -> None:
+    body = _update(app_client, {"value": str(uuid4())}, {"firstName": "New"}, 404)
+
+    assert body["code"] == "not_found"
