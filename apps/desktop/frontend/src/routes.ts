@@ -1,5 +1,6 @@
 import {
   ActivityIcon,
+  BuildVolumeIcon,
   DashboardIcon,
   FleetIcon,
   QueuesIcon,
@@ -19,6 +20,12 @@ export const routePaths = {
   },
   fleet: { path: '/fleet', label: 'Fleet', nav: 'main', icon: FleetIcon },
   queues: { path: '/queues', label: 'Queues', nav: 'main', icon: QueuesIcon },
+  slicer: {
+    path: '/slicer',
+    label: 'Slicer',
+    nav: 'main',
+    icon: BuildVolumeIcon,
+  },
   users: { path: '/users', label: 'Users', nav: 'main', icon: UsersIcon },
   statistics: {
     path: '/statistics',

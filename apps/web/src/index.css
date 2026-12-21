@@ -2,6 +2,7 @@
 @import '@armada/ui-kit/styles.css';
 
 @source "../../../packages/ui-kit/src";
+@source "../../../packages/slicer/src";
 
 html,
 body,

@@ -22,6 +22,7 @@ export const routePaths = {
     icon: BookOpenIcon,
   },
   help: { path: '/help', label: 'Help', nav: 'main', icon: HelpCircleIcon },
+  slicer: { path: '/slicer', label: 'New print', nav: 'none' },
   temp: { path: '/temp', label: 'Dev tools', nav: 'none' },
   signInCallback: {
     path: '/signin-callback',

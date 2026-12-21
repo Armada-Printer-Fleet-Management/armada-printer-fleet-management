@@ -12,6 +12,7 @@ import { NotFoundPage } from './pages/NotFoundPage';
 import { PrinterConsolePage } from './pages/PrinterConsolePage';
 import { QueuesPage } from './pages/QueuesPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { SlicerPage } from './pages/SlicerPage';
 import { StatisticsPage } from './pages/StatisticsPage';
 import { TempPage } from './pages/TempPage';
 import { UsersPage } from './pages/UsersPage';
@@ -41,6 +42,9 @@ export function DesktopRoutes() {
           </>
         )}
         <Route path="*" element={<NotFoundPage />} />
+      </Route>
+      <Route element={<DesktopAppLayout padded={false} />}>
+        <Route path={routePaths.slicer.path} element={<SlicerPage />} />
       </Route>
     </Routes>
   );
