@@ -12,7 +12,7 @@ from api.app import AppParts, AppServices, build_app
 from api.common.clock import clock
 from api.common.health import raising_probe
 from api.common.models import DependencyCheck
-from api.common.settings import DevDataSettings, database_url
+from api.common.settings import DevDataSettings, FileUploadSettings, database_url
 from api.domains.auth.service import UserService
 from api.domains.content_asset.service import FileService
 from api.domains.fleet.service import PrinterService
@@ -80,7 +80,9 @@ def production_parts() -> AppParts:
     # Services (note difference from an RPC service, this is the domain service)
 
     print_job_service = PrintJobService(SqlPrintJobRepository(database), clock)
-    file_service = FileService(SqlFileRepository(database), files, clock)
+    file_service = FileService(
+        SqlFileRepository(database), files, clock, FileUploadSettings().max_size_bytes
+    )
     # In memory services need to seeded directly unlike the SQL databases.
     dev_data = DevDataSettings().dev_data
     printer_server = simulated_printer_server(

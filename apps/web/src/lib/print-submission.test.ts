@@ -1,4 +1,8 @@
-import { createApiClient, PrintJobStatus } from '@armada/api-client';
+import {
+  createApiClient,
+  PrintJobStatus,
+  PrintJobUploadError,
+} from '@armada/api-client';
 import { FileType } from '@armada/api-client/gen/content_asset/v1/file_pb';
 import {
   CreatePrintJobResponseSchema,
@@ -58,6 +62,15 @@ describe('print file validation', () => {
     expect(validateFile(new File(['x'], 'part.CGCODE'))).toBeUndefined();
     expect(validateFile(new File(['x'], 'part.stl'))).toBeDefined();
     expect(validateFile(new File([], 'part.gcode'))).toBeDefined();
+    expect(validateFile(new File(['x'], 'part.bgcode'))).toBeUndefined();
+  });
+
+  it('declares .bgcode as CGCODE', async () => {
+    const binary = setup(new File(['abc'], 'part.bgcode'));
+    await binary.submission.start();
+    expect(binary.createUpload.mock.calls[0]?.[0].metadata?.fileType).toBe(
+      FileType.CGCODE,
+    );
   });
 
   it('rejects invalid FAT32-compatible filenames and names over 255 characters', () => {
@@ -124,6 +137,51 @@ describe('print submission', () => {
     expect(createJob).toHaveBeenCalledTimes(1);
     expect(createUpload).toHaveBeenCalledTimes(2);
     expect(submit).toHaveBeenCalledTimes(1);
+    expect(states.at(-1)?.phase).toBe('success');
+  });
+
+  it('retries a 503 upload and a connection failure on the same draft', async () => {
+    const serviceUnavailable = setup();
+    serviceUnavailable.upload.mockRejectedValueOnce(
+      new PrintJobUploadError(503),
+    );
+    await serviceUnavailable.submission.start();
+    expect(serviceUnavailable.states.at(-1)?.phase).toBe('failed-upload');
+    await serviceUnavailable.submission.retry();
+    expect(serviceUnavailable.createJob).toHaveBeenCalledTimes(1);
+    expect(serviceUnavailable.upload).toHaveBeenCalledTimes(2);
+
+    const connection = setup();
+    connection.upload.mockRejectedValueOnce(new Error('connection failure'));
+    await connection.submission.start();
+    expect(connection.states.at(-1)?.phase).toBe('failed-upload');
+    await connection.submission.retry();
+    expect(connection.createJob).toHaveBeenCalledTimes(1);
+    expect(connection.upload).toHaveBeenCalledTimes(2);
+  });
+
+  it('replaces a refused file on the same draft and creates the job once', async () => {
+    const { submission, createJob, createUpload, upload, states } = setup();
+    upload.mockRejectedValueOnce(
+      new PrintJobUploadError(400, 'This file is not G-code.'),
+    );
+    await submission.start();
+    expect(states.at(-1)).toEqual({
+      phase: 'rejected-file',
+      message: 'This file is not G-code.',
+    });
+
+    const replacement = new File(['G28\nG1 X10 Y10\n'], 'replacement.gcode');
+    await submission.replaceFile(replacement);
+
+    expect(createJob).toHaveBeenCalledTimes(1);
+    expect(createUpload).toHaveBeenCalledTimes(2);
+    expect(upload).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        uploadUrl: 'https://storage.example/upload?token=secret',
+      }),
+      replacement,
+    );
     expect(states.at(-1)?.phase).toBe('success');
   });
 

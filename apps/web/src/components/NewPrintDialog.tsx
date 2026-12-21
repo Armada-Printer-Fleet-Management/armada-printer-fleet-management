@@ -58,6 +58,9 @@ export function SubmissionFeedback({
           submitting another job.
         </p>
       )}
+      {state.phase === 'rejected-file' && (
+        <p>Choose another print file, then upload the replacement.</p>
+      )}
     </div>
   );
 }
@@ -95,6 +98,10 @@ export function NewPrintDialog({
   const active = useRef(false);
   const fileInput = useRef<HTMLInputElement | null>(null);
   const editable =
+    state.phase === 'ready' ||
+    state.phase === 'failed-preparation' ||
+    state.phase === 'rejected-file';
+  const notesEditable =
     state.phase === 'ready' || state.phase === 'failed-preparation';
   const busy = progress[state.phase] !== undefined;
 
@@ -131,6 +138,14 @@ export function NewPrintDialog({
       return;
     }
     setValidationError(undefined);
+    if (state.phase === 'rejected-file') {
+      active.current = true;
+      void submission.current?.replaceFile(file).finally(() => {
+        active.current = false;
+        onSubmissionEnd?.();
+      });
+      return;
+    }
     const next = new PrintSubmission(api, file, notes, setState);
     submission.current = next;
     active.current = true;
@@ -185,7 +200,7 @@ export function NewPrintDialog({
               Print file
             </p>
             <p id="file-help" className="text-sm">
-              Choose one .gcode file. Maximum 500 MB.
+              Choose one .gcode, .cgcode or .bgcode file.
             </p>
             <div
               className={cn(
@@ -197,7 +212,7 @@ export function NewPrintDialog({
                 id="print-file"
                 ref={fileInput}
                 type="file"
-                accept=".gcode,.cgcode"
+                accept=".gcode,.cgcode,.bgcode"
                 aria-labelledby="print-file-label"
                 aria-describedby="file-help file-details"
                 disabled={!editable}
@@ -223,7 +238,7 @@ export function NewPrintDialog({
               id="print-notes"
               maxLength={1000}
               value={notes}
-              disabled={!editable}
+              disabled={!notesEditable}
               onChange={(event) => setNotes(event.currentTarget.value)}
               aria-describedby="notes-help"
               rows={6}
@@ -240,7 +255,9 @@ export function NewPrintDialog({
               type="submit"
               className="min-h-10 rounded-lg bg-primary px-4 font-semibold text-primary-foreground enabled:cursor-pointer enabled:hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
-              Submit print
+              {state.phase === 'rejected-file'
+                ? 'Upload replacement'
+                : 'Submit print'}
             </button>
           )}
           {(state.phase === 'failed-upload' ||

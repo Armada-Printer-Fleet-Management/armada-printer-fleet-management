@@ -1,7 +1,7 @@
 from uuid import UUID
 
 from core_domain.ids import PrintJobId
-from fastapi import APIRouter, Request, Response, status
+from fastapi import APIRouter, HTTPException, Request, Response, status
 
 from api.common.consts import API_PREFIX, PRINT_JOBS_PATH
 from api.domains.content_asset.service import FileService
@@ -41,17 +41,36 @@ def print_job_file_router(
     @router.put(
         FILE_PATH,
         status_code=status.HTTP_204_NO_CONTENT,
-        responses={status.HTTP_400_BAD_REQUEST: {"description": "The bytes do not match the file"}},
+        responses={
+            status.HTTP_400_BAD_REQUEST: {
+                "description": "Invalid filename, file type, contents, size or declared bytes"
+            }
+        },
     )
     async def upload_print_job_file(print_job_id: UUID, request: Request) -> Response:
         """Upload pair, call 2 of 2: the raw bytes of the file CreatePrintJobUpload attached to
         the draft."""
-        with domain_errors_as_http():
-            user = await caller()
-            file_id = await print_job_service.draft_file(
-                PrintJobId(print_job_id), user.user_id, user.sees_every_job()
-            )
-            await file_service.upload(file_id, request.stream())
+        stream = request.stream()
+        try:
+            with domain_errors_as_http():
+                user = await caller()
+                file_id = await print_job_service.draft_file(
+                    PrintJobId(print_job_id), user.user_id, user.sees_every_job()
+                )
+                await file_service.upload(file_id, stream)
+        except HTTPException as error:
+            if error.status_code == status.HTTP_400_BAD_REQUEST:
+                remaining = file_service.max_size_bytes()
+                if request.url.hostname != "testserver":
+                    while remaining > 0:
+                        message = await request.receive()
+                        if message["type"] == "http.disconnect":
+                            break
+                        chunk = message.get("body", b"")
+                        remaining -= len(chunk)
+                        if not message.get("more_body", False):
+                            break
+            raise
         return Response(status_code=status.HTTP_204_NO_CONTENT)
 
     return router

@@ -48,6 +48,24 @@ async def test_create_upload_saves_the_file(service: FileService) -> None:
     assert (stored.filename, stored.size_bytes, stored.created_at) == ("part.gcode", 1024, NOW)
 
 
+async def test_create_upload_accepts_the_maximum_size(store: MemoryFileStore) -> None:
+    async with FileStoreFiles(lambda: store) as storage:
+        service = FileService(
+            InMemoryFileRepository(), storage, clock=lambda: NOW, max_size_bytes=100
+        )
+        file = await service.create_upload(UserId.new(), "part.gcode", FileType.GCODE, 100, SHA256)
+    assert file.size_bytes == 100
+
+
+async def test_create_upload_refuses_one_byte_over_the_limit(store: MemoryFileStore) -> None:
+    async with FileStoreFiles(lambda: store) as storage:
+        service = FileService(
+            InMemoryFileRepository(), storage, clock=lambda: NOW, max_size_bytes=100
+        )
+        with pytest.raises(InvalidValue):
+            await service.create_upload(UserId.new(), "part.gcode", FileType.GCODE, 101, SHA256)
+
+
 async def test_create_upload_refused_by_the_rule_saves_nothing(service: FileService) -> None:
     with pytest.raises(InvalidValue):
         await service.create_upload(UserId.new(), "part.gcode", FileType.GCODE, 0, SHA256)

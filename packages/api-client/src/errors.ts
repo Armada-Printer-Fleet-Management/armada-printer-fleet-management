@@ -1,10 +1,23 @@
 import { Code, ConnectError } from '@connectrpc/connect';
 
 export class PrintJobUploadError extends Error {
-  constructor(readonly status: number) {
-    super(`Print job file upload failed with HTTP ${status}.`);
+  constructor(
+    readonly status: number,
+    readonly detail?: string,
+  ) {
+    super(detail ?? `Print job file upload failed with HTTP ${status}.`);
     this.name = 'PrintJobUploadError';
   }
+}
+
+export function refusalReason(error: unknown): string | undefined {
+  if (error instanceof PrintJobUploadError) {
+    return error.status === 400 || error.status === 413
+      ? error.detail
+      : undefined;
+  }
+  const connect = ConnectError.from(error);
+  return connect.code === Code.InvalidArgument ? connect.rawMessage : undefined;
 }
 
 /** Why a request failed, in the terms a person can act on. */

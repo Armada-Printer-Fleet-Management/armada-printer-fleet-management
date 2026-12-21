@@ -88,6 +88,8 @@ plugin or its port, and import-linter enforces it.
 - **File bytes are REST**, because Connect cannot stream them from a browser. A
   `Create<Thing>Upload` RPC creates the file record and returns its `upload_url`, an absolute URL
   on the origin the caller reached (the `Host` header, and `X-Forwarded-Proto` behind a proxy).
+  - The name, type and size are checked when the upload is created, the contents while streaming,
+    and a refusal stores nothing.
   - `PUT /api/print-jobs/{print_job_id}/file` stores the raw body as the job's file. It must
     match the record's size and SHA-256, or it is refused with a 400 and nothing is stored.
   - The upload goes through the job, whose rules allow it only while it is a draft with a file:

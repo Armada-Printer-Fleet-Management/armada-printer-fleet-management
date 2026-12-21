@@ -1,6 +1,7 @@
 import {
   PrintJobStatus,
   PrintJobUploadError,
+  refusalReason,
   type createApiClient,
 } from '@armada/api-client';
 import { FileType } from '@armada/api-client/gen/content_asset/v1/file_pb';
@@ -28,9 +29,11 @@ export type SubmissionState =
         | 'unknown-create';
       message: string;
     }
+  | { phase: 'rejected-file'; message: string }
   | { phase: 'success' };
 
 export function fileType(filename: string): FileType | undefined {
+  if (/\.bgcode$/i.test(filename)) return FileType.CGCODE;
   if (/\.gcode$/i.test(filename)) return FileType.GCODE;
   if (/\.cgcode$/i.test(filename)) return FileType.CGCODE;
   return undefined;
@@ -40,7 +43,7 @@ export function validateFile(file: File | null): string | undefined {
   if (!file) return 'Choose a print file before submitting.';
 
   if (!fileType(file.name))
-    return 'File type not supported. Upload a .gcode or .cgcode file.';
+    return 'File type not supported. Upload a .gcode, .cgcode or .bgcode file.';
 
   if (file.size === 0) return 'The file is empty. Choose a file with content.';
 
@@ -91,7 +94,7 @@ export class PrintSubmission {
 
   constructor(
     private readonly api: PrintJobsApi,
-    private readonly file: File,
+    private file: File,
     private readonly notes: string,
     private readonly onChange: (state: SubmissionState) => void,
   ) {}
@@ -138,6 +141,22 @@ export class PrintSubmission {
     else if (this.state.phase === 'unknown') await this.checkStatus();
   }
 
+  async replaceFile(file: File): Promise<void> {
+    if (this.state.phase !== 'rejected-file') return;
+    this.file = file;
+    this.setState({ phase: 'hashing' });
+    try {
+      this.digest = await sha256(file);
+    } catch (error) {
+      this.setState({
+        phase: 'rejected-file',
+        message: rpcMessage(error),
+      });
+      return;
+    }
+    await this.upload();
+  }
+
   private async upload(): Promise<void> {
     const jobId = this.jobId;
     const type = fileType(this.file.name);
@@ -159,6 +178,11 @@ export class PrintSubmission {
       this.setState({ phase: 'uploading' });
       await this.api.uploadPrintJobFile(response.slot, this.file);
     } catch (error) {
+      const refusal = refusalReason(error);
+      if (refusal !== undefined) {
+        this.setState({ phase: 'rejected-file', message: refusal });
+        return;
+      }
       const detail =
         this.state.phase === 'uploading'
           ? error instanceof PrintJobUploadError

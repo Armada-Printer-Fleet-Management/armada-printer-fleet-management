@@ -42,4 +42,16 @@ describe('new print form', () => {
     expect(error).toContain('role="alert"');
     expect(error).toContain('Upload failed');
   });
+
+  it('shows a rejected-file reason and replacement guidance', () => {
+    const rejected = renderToStaticMarkup(
+      <SubmissionFeedback
+        onClose={() => {}}
+        state={{ phase: 'rejected-file', message: 'This file is not G-code.' }}
+      />,
+    );
+    expect(rejected).toContain('role="alert"');
+    expect(rejected).toContain('This file is not G-code.');
+    expect(rejected).toContain('Choose another print file');
+  });
 });

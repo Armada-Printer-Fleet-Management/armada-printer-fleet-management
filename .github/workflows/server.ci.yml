@@ -14,6 +14,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # The upload integration tests read G-code samples stored in Git LFS.
+      - uses: ./.github/actions/lfs-pull
+        with:
+          include: packages/sample-prints/test/**/*.gcode
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true

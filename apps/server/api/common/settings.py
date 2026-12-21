@@ -1,6 +1,6 @@
 from urllib.parse import quote
 
-from pydantic import SecretStr
+from pydantic import PositiveInt, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -28,6 +28,14 @@ class DevDataSettings(BaseSettings):
     Needed while we still have in memory repositories."""
 
     dev_data: bool = False
+
+
+class FileUploadSettings(BaseSettings):
+    """Limits for raw file uploads."""
+
+    model_config = SettingsConfigDict(env_prefix="FILE_UPLOAD_")
+
+    max_size_bytes: PositiveInt = 500_000_000
 
 
 def database_url() -> str:

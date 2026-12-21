@@ -75,6 +75,7 @@ services:
       garage-s3-storage:
         condition: service_healthy
     environment:
+      FILE_UPLOAD_MAX_SIZE_BYTES: ${FILE_UPLOAD_MAX_SIZE_BYTES:-500000000}
       FILE_STORE_BACKEND: ${FILE_STORE_BACKEND:-s3}
       FILE_STORE_ENDPOINT_URL: http://garage-s3-storage:3900
       FILE_STORE_REGION: garage

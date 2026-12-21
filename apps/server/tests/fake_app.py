@@ -68,6 +68,7 @@ def fake_services(
     agreements: AgreementRepository | None = None,
     users: UserRepository | None = None,
     identity_directory: MemoryIdentityDirectory | None = None,
+    max_size_bytes: int = 500_000_000,
 ) -> FakeServices:
     """Every service over an in-memory fake seeded from the development data, on a fixed clock.
     Pass a fake to replace the default one, such as a repository that raises Unavailable."""
@@ -95,7 +96,7 @@ def fake_services(
     accounts = IdentityDirectoryAccounts(lambda: directory)
     services = AppServices(
         print_jobs=PrintJobService(print_jobs, clock),
-        files=FileService(files, storage, clock),
+        files=FileService(files, storage, clock, max_size_bytes),
         printers=PrinterService(PrinterServerPrinters(printer_server), printer_server, clock),
         printer_queues=PrinterQueueService(printer_queues),
         agreements=AgreementService(agreements, documents, clock),
