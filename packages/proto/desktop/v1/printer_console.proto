@@ -1,0 +1,106 @@
+syntax = "proto3";
+
+package desktop.v1;
+
+import "fleet/v1/printer.proto";
+import "google/protobuf/timestamp.proto";
+
+// A sound the printer console can play on a printer's buzzer.
+enum PrinterConsoleSound {
+  // Not set. Never valid.
+  PRINTER_CONSOLE_SOUND_UNSPECIFIED = 0;
+  // One short beep.
+  PRINTER_CONSOLE_SOUND_BEEP = 1;
+  // A short tune.
+  PRINTER_CONSOLE_SOUND_TUNE = 2;
+  // Three rising tones that mean success.
+  PRINTER_CONSOLE_SOUND_CONFIRM = 3;
+  // Three falling tones that mean a problem.
+  PRINTER_CONSOLE_SOUND_ERROR = 4;
+}
+
+// Connects the development printer console straight to one printer, replacing any earlier one.
+message ConnectPrinterConsoleRequest {
+  // The printer's IPv4 address.
+  string host = 1;
+  // The user the printer's API signs in.
+  string user = 2;
+  // That user's password. Kept in the backend's memory only, and never sent back.
+  string password = 3;
+  // The printer's model as its firmware names it, such as MK4S, so it accepts the sound files.
+  string printer_model = 4;
+}
+
+// The printer the console is now connected to.
+message ConnectPrinterConsoleResponse {
+  // The IPv4 address connected to, as the backend read it.
+  string host = 1;
+  // The model the console plays sounds for.
+  string printer_model = 2;
+  // Why the confirmation sound did not play, such as the printer being busy. Empty when it did.
+  string sound_error = 3;
+}
+
+// One reading of the connected printer's status, taken when the operator asked for it.
+message PrinterConsoleStatus {
+  // What the printer was doing.
+  fleet.v1.PrinterStatus status = 1;
+  // Progress of the current print, 0 to 100, when the printer reports it.
+  optional uint32 progress_percent = 2;
+  // The file the printer is printing or last printed. Empty when it has none.
+  string filename = 3;
+  // When the backend read this status.
+  google.protobuf.Timestamp observed_at = 4;
+}
+
+// The optional features the connected printer supports.
+message PrinterConsoleFeatures {
+  // Whether it can pause a print.
+  bool pause = 1;
+  // Whether it has a camera.
+  bool camera = 2;
+}
+
+// One part of what the printer reports about itself.
+message PrinterConsoleDiagnostic {
+  // What this part is, for a person.
+  string title = 1;
+  // Where on the printer it was read from.
+  string source = 2;
+  // The printer's reply, as indented JSON. Empty when it could not be read.
+  string content = 3;
+  // Why it could not be read. Empty when it was.
+  string error = 4;
+}
+
+// Everything the connected printer reports about itself.
+message PrinterConsoleDiagnostics {
+  // Each part, in the order it was read.
+  repeated PrinterConsoleDiagnostic diagnostics = 1;
+}
+
+// The result of choosing a file and uploading it to the connected printer.
+message PrinterConsoleUpload {
+  // True when the operator closed the file picker without choosing.
+  bool cancelled = 1;
+  // The name the file has on the printer. Empty when cancelled.
+  string filename = 2;
+}
+
+// The printer models the console knows, as their firmware names them.
+message PrinterConsoleModels {
+  // Each model's name, to put in ConnectPrinterConsoleRequest.printer_model.
+  repeated string printer_models = 1;
+}
+
+// Starts printing a file already on the connected printer.
+message StartPrinterConsolePrintRequest {
+  // The file's name on the printer.
+  string filename = 1;
+}
+
+// Plays a sound on the connected printer, which must be idle.
+message PlayPrinterConsoleSoundRequest {
+  // The sound to play.
+  PrinterConsoleSound sound = 1;
+}

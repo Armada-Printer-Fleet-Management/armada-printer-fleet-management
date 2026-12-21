@@ -15,6 +15,9 @@ dependencies = [
   "pyyaml>=6.0.3,<7",   # https://github.com/yaml/pyyaml, MIT -- reads the per-user settings file
   "authlib>=1.9.5,<2",  # https://github.com/authlib/authlib, BSD-3-Clause -- OAuth 2 / OpenID Connect client: PKCE, code exchange, refresh
   "requests>=2.34.2,<3",  # https://github.com/psf/requests, Apache-2.0 -- HTTP client under Authlib's requests_client integration
+  "plugin-api",         # packages/plugin-api -- the printer adapter port the printer console drives
+  "prusalink",          # plugins/prusalink -- the PrusaLink printer adapter, for the development printer console
+  "httpx2>=2.16,<3",    # https://github.com/pydantic/httpx2, BSD-3-Clause -- the transport type the printer console passes to the PrusaLink adapter; already used by the plugins
 ]
 
 [tool.uv.sources]
@@ -23,6 +26,8 @@ dependencies = [
 proto-utils = { path = "../../../packages/proto/utils", editable = true }
 organization-info = { path = "../../../packages/organization-info" }
 core-domain = { path = "../../../packages/core-domain", editable = true }
+plugin-api = { path = "../../../packages/plugin-api", editable = true }
+prusalink = { path = "../../../plugins/prusalink", editable = true }
 
 [dependency-groups]
 dev = [
@@ -91,6 +96,9 @@ forbidden_modules = [
   "connectrpc",
   "pyqwest",
   "webview",
+  "plugin_api",
+  "prusalink",
+  "httpx2",
 ]
 
 [[tool.importlinter.contracts]]

@@ -9,6 +9,7 @@ import { DashboardPage } from './pages/DashboardPage';
 import { FleetPage } from './pages/FleetPage';
 import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
+import { PrinterConsolePage } from './pages/PrinterConsolePage';
 import { QueuesPage } from './pages/QueuesPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { StatisticsPage } from './pages/StatisticsPage';
@@ -31,7 +32,13 @@ export function DesktopRoutes() {
         <Route path={routePaths.account.path} element={<AccountPage />} />
         <Route path={routePaths.about.path} element={<AboutPage />} />
         {devToolsEnabled() && (
-          <Route path={routePaths.temp.path} element={<TempPage />} />
+          <>
+            <Route path={routePaths.temp.path} element={<TempPage />} />
+            <Route
+              path={routePaths.printerConsole.path}
+              element={<PrinterConsolePage />}
+            />
+          </>
         )}
         <Route path="*" element={<NotFoundPage />} />
       </Route>

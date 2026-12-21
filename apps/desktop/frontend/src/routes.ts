@@ -42,6 +42,11 @@ export const routePaths = {
   about: { path: '/about', label: 'About', nav: 'none' },
   login: { path: '/login', label: 'Log in', nav: 'none' },
   temp: { path: '/temp', label: 'Dev tools', nav: 'none' },
+  printerConsole: {
+    path: '/printer-console',
+    label: 'Printer console',
+    nav: 'none',
+  },
 } as const;
 
 export const navRoutes = Object.values(routePaths).filter(
