@@ -1,6 +1,7 @@
 import {
   AboutBox,
   type AboutLegalDocument,
+  BuildVolumeIcon,
   Card,
   CardContent,
   CardDescription,
@@ -10,6 +11,10 @@ import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
+  CrossSectionIcon,
+  FileDropTarget,
+  FileIcon,
+  FitViewIcon,
   HomeIcon,
   LegalAgreementDialog,
   OrganizationLogo,
@@ -19,7 +24,10 @@ import {
   SignInControls,
   SignInDialog,
   ThemeSwitcher,
+  Toolbar,
+  ToolbarButton,
   Tooltip,
+  UploadIcon,
 } from '@armada/ui-kit';
 import { type ReactNode, useState } from 'react';
 
@@ -113,6 +121,56 @@ export function KitchenSink({ dialog }: { dialog: string | null }) {
             <SettingsIcon className="size-5" />
           </button>
         </Tooltip>
+        <Tooltip label="Above" side="top">
+          <button
+            type="button"
+            aria-label="Tooltip above"
+            className="rounded-md p-2 text-muted-foreground hover:bg-secondary-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            <HomeIcon className="size-5" />
+          </button>
+        </Tooltip>
+        <Tooltip label="Below" side="bottom">
+          <button
+            type="button"
+            aria-label="Tooltip below"
+            className="rounded-md p-2 text-muted-foreground hover:bg-secondary-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            <PrinterIcon className="size-5" />
+          </button>
+        </Tooltip>
+      </Section>
+
+      {/* A plain action, a toggle on and off, and a disabled button. */}
+      <Section title="Toolbar">
+        <Toolbar label="View tools">
+          <ToolbarButton label="Fit to view" icon={FitViewIcon} />
+          <ToolbarButton
+            label="Cross-section"
+            icon={CrossSectionIcon}
+            pressed
+          />
+          <ToolbarButton
+            label="Build volume"
+            icon={BuildVolumeIcon}
+            pressed={false}
+          />
+          <ToolbarButton label="Upload" icon={UploadIcon} disabled />
+        </Toolbar>
+      </Section>
+
+      {/* Its overlay shows only while files are dragged over it. */}
+      <Section title="File drop target">
+        <FileDropTarget
+          className="w-80 rounded-lg border border-border bg-card p-6 text-card-foreground"
+          message="Drop a model to open it"
+          onFiles={() => {}}
+        >
+          <p className="flex items-center gap-2">
+            <FileIcon className="size-4" />
+            Drop a file here
+          </p>
+        </FileDropTarget>
       </Section>
 
       <Section title="Cards">

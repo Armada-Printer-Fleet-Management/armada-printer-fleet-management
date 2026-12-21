@@ -83,7 +83,21 @@ export {
 } from './components/table';
 export { TableColumnHeader, useTableColumns } from './components/table-columns';
 export { type TableColumn, type TableColumnSizing } from './lib/table-columns';
-export { Tooltip, type TooltipProps } from './components/tooltip';
+export {
+  Tooltip,
+  type TooltipProps,
+  type TooltipSide,
+} from './components/tooltip';
+export {
+  Toolbar,
+  ToolbarButton,
+  type ToolbarButtonProps,
+  type ToolbarProps,
+} from './components/toolbar-button';
+export {
+  FileDropTarget,
+  type FileDropTargetProps,
+} from './components/file-drop-target';
 export {
   isThemePreference,
   ThemeProvider,
@@ -95,6 +109,11 @@ export {
 } from './theme/theme-provider';
 export { ActivityIcon } from './icons/activity-icon';
 export { BookOpenIcon } from './icons/book-open-icon';
+export { BuildVolumeIcon } from './icons/build-volume-icon';
+export { CrossSectionIcon } from './icons/cross-section-icon';
+export { FileIcon } from './icons/file-icon';
+export { FitViewIcon } from './icons/fit-view-icon';
+export { UploadIcon } from './icons/upload-icon';
 export { ChevronLeftIcon } from './icons/chevron-left-icon';
 export { type IconProps } from './icons/create-icon';
 export { DashboardIcon } from './icons/dashboard-icon';
