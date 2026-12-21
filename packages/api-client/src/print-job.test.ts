@@ -111,4 +111,43 @@ describe('createPrintJobApi', () => {
     });
     await expect(upload).rejects.not.toThrow(secretUrl);
   });
+
+  it('exposes a 400 refusal reason without the upload URL', async () => {
+    const uploadFetch = vi.fn<typeof globalThis.fetch>(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ detail: 'This file is not G-code.' }), {
+          status: 400,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      ),
+    );
+    const api = createPrintJobApi(createRpcClient(), uploadFetch);
+    const slot = create(FileUploadSlotSchema, {
+      uploadUrl: 'https://storage.example/upload?signature=secret',
+    });
+
+    await expect(
+      api.uploadPrintJobFile(slot, new Blob(['x'])),
+    ).rejects.toMatchObject({
+      status: 400,
+      detail: 'This file is not G-code.',
+    });
+  });
+
+  it('returns a plain refusal reason for a 413 proxy limit', async () => {
+    const uploadFetch = vi.fn<typeof globalThis.fetch>(() =>
+      Promise.resolve(new Response(null, { status: 413 })),
+    );
+    const api = createPrintJobApi(createRpcClient(), uploadFetch);
+    const slot = create(FileUploadSlotSchema, {
+      uploadUrl: 'https://storage.example/upload?signature=secret',
+    });
+
+    await expect(
+      api.uploadPrintJobFile(slot, new Blob(['x'])),
+    ).rejects.toMatchObject({
+      status: 413,
+      detail: 'The file is too large. Choose a smaller file.',
+    });
+  });
 });

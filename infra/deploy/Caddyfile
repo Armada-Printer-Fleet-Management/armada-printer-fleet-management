@@ -32,7 +32,7 @@
 	}
 
 	request_body {
-		max_size 500MB  # larger bodies get a 413
+		max_size 500MB  # keep in sync with FILE_UPLOAD_MAX_SIZE_BYTES; raising it requires changing both
 	}
 
 	# Every response, Keycloak's included. A "?" header is only a default, so Keycloak's own, often

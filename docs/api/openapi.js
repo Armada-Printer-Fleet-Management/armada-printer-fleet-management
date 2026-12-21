@@ -2926,7 +2926,7 @@ window.OPENAPI_SPEC = {
             "description": "Successful Response"
           },
           "400": {
-            "description": "The bytes do not match the file"
+            "description": "Invalid filename, file type, contents, size or declared bytes"
           },
           "401": {
             "description": "Not signed in as a known user"

@@ -53,6 +53,10 @@ settings in your shell first. Against the dev stack:
 | `FILE_STORE_BUCKET` | `GARAGE_DEFAULT_BUCKET` from `config/compose.dev.env` |
 | `FILE_STORE_ACCESS_KEY` | `GARAGE_DEFAULT_ACCESS_KEY` from `config/compose.dev.env` |
 | `FILE_STORE_SECRET_KEY` | `GARAGE_DEFAULT_SECRET_KEY` from `config/compose.dev.env` |
+| `FILE_UPLOAD_MAX_SIZE_BYTES` | Optional; `500000000` bytes (500 MB) |
+
+Raising `FILE_UPLOAD_MAX_SIZE_BYTES` past 500 MB also requires changing `infra/deploy/Caddyfile`'s
+`max_size`, so the proxy does not return 413 before the server can apply the configured limit.
 
 It also needs where to check access tokens, against the dev stack's Keycloak:
 

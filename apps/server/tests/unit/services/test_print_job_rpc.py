@@ -157,6 +157,22 @@ def test_upload_rejects_bad_metadata(client: TestClient, metadata: Json) -> None
     assert "fileId" not in unchanged["printJob"]
 
 
+@pytest.mark.parametrize(
+    "metadata",
+    [
+        {**METADATA, "filename": "bad:name.gcode"},
+        {**METADATA, "filename": "part.bgcode", "fileType": "FILE_TYPE_GCODE"},
+    ],
+)
+def test_upload_rejects_an_unsafe_name_or_mismatched_type(
+    client: TestClient, metadata: Json
+) -> None:
+    job = {"printJobId": id_json(STUB_DRAFT_JOB_ID), "metadata": metadata}
+    body = call(client, "CreatePrintJobUpload", job, expect=400)
+    assert body["code"] == "invalid_argument"
+    assert body["message"]
+
+
 def test_submit_refused_without_an_upload(client: TestClient) -> None:
     body = call(client, "SubmitPrintJob", {"printJobId": id_json(STUB_DRAFT_JOB_ID)}, expect=400)
     assert body["code"] == "failed_precondition"

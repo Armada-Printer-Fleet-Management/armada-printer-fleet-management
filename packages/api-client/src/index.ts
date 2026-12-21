@@ -1,6 +1,6 @@
 export { createApiClient } from './client';
 export type { ApiClientOptions, AccessToken } from './client';
-export { PrintJobUploadError, requestFailure } from './errors';
+export { PrintJobUploadError, refusalReason, requestFailure } from './errors';
 export type { RequestFailure } from './errors';
 export { createAgreementApi } from './agreement';
 export { createPrintJobApi } from './print-job';

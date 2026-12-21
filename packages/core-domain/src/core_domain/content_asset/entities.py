@@ -7,14 +7,48 @@ from typing import Self
 from core_domain.ddd import Entity, InvalidValue
 from core_domain.ids import FileId, UserId
 
-_SHA256 = re.compile(r"[0-9a-f]{64}")
-
 
 class FileType(Enum):
     """Mirrors content_asset.v1.FileType, without UNSPECIFIED, which is never valid."""
 
     GCODE = auto()
     CGCODE = auto()
+
+
+_SHA256 = re.compile(r"[0-9a-f]{64}")
+_EXTENSIONS = {FileType.GCODE: (".gcode",), FileType.CGCODE: (".cgcode", ".bgcode")}
+_RESERVED_NAME = re.compile(
+    r"^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)",
+    re.IGNORECASE,
+)
+
+
+def _check_filename(filename: str, file_type: FileType) -> None:
+    if not filename.strip():
+        raise InvalidValue("A file must have a filename")
+    if len(filename) > 255:
+        raise InvalidValue("Filename is too long. Keep it under 255 characters.")
+    if re.search(r'[<>:"/\\|?*]', filename):
+        raise InvalidValue(
+            'Filename contains unsupported characters. Remove <>:"/\\|?* and try again.'
+        )
+    if any(ord(character) < 32 for character in filename):
+        raise InvalidValue(
+            "Filename contains invalid characters. Use only standard letters, numbers, and symbols."
+        )
+    if filename.endswith((" ", ".")):
+        raise InvalidValue("Filename cannot end with a space or period.")
+    if _RESERVED_NAME.match(filename):
+        raise InvalidValue("This filename is reserved by the system. Choose a different name.")
+
+    lower = filename.lower()
+    accepted = _EXTENSIONS[file_type]
+    if not lower.endswith(accepted):
+        names = " or ".join(accepted)
+        raise InvalidValue(
+            f"Filename has an unsupported extension. Use a filename ending in {names} "
+            f"for this file type."
+        )
 
 
 @dataclass(eq=False)
@@ -41,8 +75,7 @@ class File(Entity[FileId]):
         sha256: str,
         now: datetime,
     ) -> Self:
-        if not filename.strip():
-            raise InvalidValue("A file must have a filename")
+        _check_filename(filename, file_type)
         if size_bytes <= 0:
             raise InvalidValue("A file must not be empty")
         if not _SHA256.fullmatch(sha256):

@@ -37,6 +37,29 @@ export function createPrintJobApi(
         body: file,
       });
       if (!response.ok) {
+        if (response.status === 413) {
+          throw new PrintJobUploadError(
+            response.status,
+            'The file is too large. Choose a smaller file.',
+          );
+        }
+        if (response.status === 400) {
+          let detail: string | undefined;
+          try {
+            const body: unknown = JSON.parse(await response.text());
+            if (
+              typeof body === 'object' &&
+              body !== null &&
+              'detail' in body &&
+              typeof body.detail === 'string'
+            ) {
+              detail = body.detail;
+            }
+          } catch {
+            detail = undefined;
+          }
+          throw new PrintJobUploadError(response.status, detail);
+        }
         throw new PrintJobUploadError(response.status);
       }
     },

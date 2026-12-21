@@ -61,7 +61,7 @@ def test_check_content_refuses_other_bytes(size_bytes: int, sha256: str) -> None
 
 
 def test_storage_key_is_the_content_hash_and_type() -> None:
-    file = File.create(OWNER, "Part One.gcode", FileType.CGCODE, 1, SHA256, NOW)
+    file = File.create(OWNER, "Part One.bgcode", FileType.CGCODE, 1, SHA256, NOW)
     assert file.storage_key() == SHA256 + ".cgcode"
 
 
@@ -75,3 +75,59 @@ def test_the_same_content_as_another_type_has_its_own_storage_key() -> None:
     gcode = File.create(OWNER, "part.gcode", FileType.GCODE, 1, SHA256, NOW)
     cgcode = File.create(OWNER, "part.bgcode", FileType.CGCODE, 1, SHA256, NOW)
     assert gcode.storage_key() != cgcode.storage_key()
+
+
+@pytest.mark.parametrize(
+    "filename",
+    [
+        "a" * 256,
+        "CON.gcode",
+        "prn.gcode",
+        "aux.gcode",
+        "nul.gcode",
+        "com1.gcode",
+        "lpt9.gcode",
+        "bad<name.gcode",
+        "bad>name.gcode",
+        "bad:name.gcode",
+        'bad"name.gcode',
+        "bad/name.gcode",
+        "bad\\name.gcode",
+        "bad|name.gcode",
+        "bad?name.gcode",
+        "bad*name.gcode",
+        "bad\x1fname.gcode",
+        "bad name.gcode ",
+        "bad name.gcode.",
+    ],
+)
+def test_create_refuses_unsafe_names(filename: str) -> None:
+    with pytest.raises(InvalidValue):
+        File.create(OWNER, filename, FileType.GCODE, 1, SHA256, NOW)
+
+
+def test_create_accepts_a_255_character_filename() -> None:
+    File.create(OWNER, f"{'a' * 249}.gcode", FileType.GCODE, 1, SHA256, NOW)
+
+
+@pytest.mark.parametrize(
+    ("filename", "file_type"),
+    [
+        ("part.gcode", FileType.CGCODE),
+        ("part.cgcode", FileType.GCODE),
+        ("part.bgcode", FileType.GCODE),
+        ("part.stl", FileType.GCODE),
+        ("part", FileType.GCODE),
+    ],
+)
+def test_create_refuses_mismatched_unknown_or_missing_extensions(
+    filename: str, file_type: FileType
+) -> None:
+    with pytest.raises(InvalidValue):
+        File.create(OWNER, filename, file_type, 1, SHA256, NOW)
+
+
+@pytest.mark.parametrize("filename", ["part.GCODE", "part.CGCODE", "part.BGCODE"])
+def test_create_accepts_extensions_case_insensitively(filename: str) -> None:
+    file_type = FileType.GCODE if filename.upper().endswith(".GCODE") else FileType.CGCODE
+    File.create(OWNER, filename, file_type, 1, SHA256, NOW)

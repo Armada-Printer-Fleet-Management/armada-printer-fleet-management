@@ -30,6 +30,28 @@ def test_bytes_that_do_not_match_are_refused_and_not_stored(
     assert file_client.get(file_url(slot)).status_code == 404
 
 
+def test_disguised_file_is_refused_then_valid_file_uploads_and_submits_on_the_same_draft(
+    file_client: TestClient, store: MemoryFileStore
+) -> None:
+    job_id = new_draft(file_client)
+    slot = upload_slot(file_client, job_id)
+
+    refused = file_client.put(slot["uploadUrl"], content=b"\x89PNG\r\n\x1a\n")
+
+    assert refused.status_code == 400
+    assert "not G-code" in refused.json()["detail"]
+    assert store.objects == {}
+
+    valid = file_client.put(slot["uploadUrl"], content=CONTENT)
+
+    assert valid.status_code == 204
+    submitted = file_client.post(
+        f"{API_PREFIX}/server.v1.PrintJobService/SubmitPrintJob",
+        json={"printJobId": {"value": str(job_id)}},
+    )
+    assert submitted.status_code == 200
+
+
 def test_an_unknown_job_is_not_found(file_client: TestClient) -> None:
     assert file_client.put(UNKNOWN, content=CONTENT).status_code == 404
 
