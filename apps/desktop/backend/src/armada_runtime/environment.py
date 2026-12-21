@@ -53,6 +53,12 @@ class Environment:
         return Environment.settings_path().with_name(name)
 
     @staticmethod
+    def brand_stylesheet_path() -> Path:
+        """The brand's stylesheet as last fetched from the server, beside the settings file."""
+        name = "brand.dev.css" if Environment.is_dev else "brand.css"
+        return Environment.settings_path().with_name(name)
+
+    @staticmethod
     def temp_user_id_path() -> Path:
         """Where the temporary user ID is kept, beside the settings file. It must outlive a
         launch, and the renderer's own storage is wiped on every one."""

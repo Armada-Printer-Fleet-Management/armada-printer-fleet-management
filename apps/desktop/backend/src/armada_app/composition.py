@@ -18,6 +18,9 @@ from armada_domains.print_job.service import PrintJobService
 from armada_domains.print_preparation.service import SlicerConfigurationService
 from armada_domains.printer_console.service import PrinterConsoleService
 from armada_domains.queue.service import PrinterQueueService
+from armada_infrastructure.application_server.brand_stylesheet import (
+    ApplicationServerBrandStylesheet,
+)
 from armada_infrastructure.application_server.connection import ApplicationServerConnection
 from armada_infrastructure.application_server.file import ApplicationServerFiles
 from armada_infrastructure.application_server.print_job import ApplicationServerPrintJobs
@@ -33,6 +36,7 @@ from armada_infrastructure.prusalink.printer_console import PrusaLinkPrinterCons
 from armada_infrastructure.temp_user import temp_user_id
 from armada_ipc import Ipc
 from armada_ipc.logs import LogsIpc
+from armada_runtime.brand_cache import BrandStylesheetCache
 from armada_runtime.environment import Environment
 from armada_runtime.log_archive import LogArchive
 from armada_runtime.packaging import executable_name
@@ -76,6 +80,9 @@ def build_ipc() -> Ipc:
         users=UserService(ApplicationServerUsers(server)),
         printer_console=PrinterConsoleService(PrusaLinkPrinterConsole()),
         choose_print_file=choose_print_file,
+        brand_stylesheet=BrandStylesheetCache(
+            Environment.brand_stylesheet_path(), ApplicationServerBrandStylesheet(server).fetch
+        ),
     )
 
 

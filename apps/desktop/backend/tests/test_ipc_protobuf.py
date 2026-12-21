@@ -22,6 +22,7 @@ from armada_domains.queue.service import PrinterQueueService
 from armada_ipc import Ipc
 from armada_ipc._base import PROTO_CALL_MARKER, PROTO_RESPONSE_MARKER, IpcModule
 from armada_ipc.logs import LogsIpc
+from armada_runtime.brand_cache import BrandStylesheetCache
 from armada_runtime.log_archive import LogArchive
 from armada_runtime.theme import ThemeFile
 
@@ -93,6 +94,7 @@ EXPOSED_METHODS, EXPOSED_OBJECTS = exposed(
         users=create_autospec(UserService, instance=True),
         printer_console=create_autospec(PrinterConsoleService, instance=True),
         choose_print_file=lambda: None,
+        brand_stylesheet=create_autospec(BrandStylesheetCache, instance=True),
     )
 )
 SWEPT_METHODS = swept_methods()
