@@ -1,8 +1,8 @@
 from functools import cached_property
 
-from core_domain.ids import AgreementId, UserId
+from core_domain.ids import AgreementId
 from core_domain.legal import Agreement, LegalDocument
-from proto_utils.gen.id.v1 import agreement_id_pb2, user_id_pb2
+from proto_utils.gen.id.v1 import agreement_id_pb2
 from proto_utils.gen.server.v1.agreement_service_connect import AgreementServiceClientSync
 from proto_utils.gen.server.v1.agreement_service_pb2 import (
     AcceptAgreementRequest,
@@ -42,24 +42,20 @@ class ApplicationServerAgreements(
             response = self._client.get_agreement(request)
         return self._mapper.to_entity(response.agreement)
 
-    def outstanding(self, user_id: UserId) -> list[LegalDocument]:
+    def outstanding(self) -> list[LegalDocument]:
         # With no server set there is nowhere to record acceptance, server must be configured
         if not self._server.is_configured():
             return []
-        request = ListOutstandingLegalDocumentsRequest(user_id=self._user_id(user_id))
+        request = ListOutstandingLegalDocumentsRequest()
         with self._server_errors_as_domain():
             response = self._client.list_outstanding_legal_documents(request)
         return [self._mapper.legal_document_from_proto(d) for d in response.legal_documents]
 
-    def request_accept(self, user_id: UserId, document: LegalDocument) -> Agreement:
+    def request_accept(self, document: LegalDocument) -> Agreement:
         request = AcceptAgreementRequest(
-            user_id=self._user_id(user_id),
             kind=self._mapper.kind_to_proto(document.kind),
             effective_date=document.effective_date.isoformat(),
         )
         with self._server_errors_as_domain():
             response = self._client.accept_agreement(request)
         return self._mapper.to_entity(response.agreement)
-
-    def _user_id(self, user_id: UserId) -> user_id_pb2.UserId:
-        return self._mapper.id_to_proto(user_id_pb2.UserId, user_id)

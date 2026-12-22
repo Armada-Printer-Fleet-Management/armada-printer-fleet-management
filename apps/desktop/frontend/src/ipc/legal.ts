@@ -28,7 +28,7 @@ export async function outstandingLegalDocuments() {
   return fromJson(ListOutstandingLegalDocumentsResponseSchema, raw);
 }
 
-/** Records the acceptance. The backend supplies the user, so user_id is left empty. */
+/** Records the signed-in user's acceptance. */
 export async function acceptAgreement(
   request: MessageInitShape<typeof AcceptAgreementRequestSchema>,
 ) {

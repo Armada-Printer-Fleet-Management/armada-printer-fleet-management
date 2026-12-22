@@ -2,12 +2,10 @@
 domain services that IPC exposes."""
 
 import platform
-from datetime import UTC, datetime
 from importlib.metadata import version
 
 from organization_info import read
 from proto_utils.gen.organization.v1 import organization_info_pb2
-from proto_utils.mappers import AgreementMapper
 
 from armada_app.dialogs import choose_print_file, choose_save_path
 from armada_domains.auth.service import SessionService, UserService
@@ -18,6 +16,7 @@ from armada_domains.print_job.service import PrintJobService
 from armada_domains.print_preparation.service import SlicerConfigurationService
 from armada_domains.printer_console.service import PrinterConsoleService
 from armada_domains.queue.service import PrinterQueueService
+from armada_infrastructure.application_server.agreement import ApplicationServerAgreements
 from armada_infrastructure.application_server.brand_stylesheet import (
     ApplicationServerBrandStylesheet,
 )
@@ -31,9 +30,7 @@ from armada_infrastructure.application_server.slicer_configuration import (
 )
 from armada_infrastructure.application_server.user import ApplicationServerUsers
 from armada_infrastructure.identity_provider.oidc_sessions import OidcSessions
-from armada_infrastructure.local_agreements import LocalAgreements
 from armada_infrastructure.prusalink.printer_console import PrusaLinkPrinterConsole
-from armada_infrastructure.temp_user import temp_user_id
 from armada_ipc import Ipc
 from armada_ipc.logs import LogsIpc
 from armada_runtime.brand_cache import BrandStylesheetCache
@@ -61,15 +58,7 @@ def build_ipc() -> Ipc:
         printers=PrinterService(ApplicationServerPrinters(server)),
         printer_queues=PrinterQueueService(ApplicationServerPrinterQueues(server)),
         files=FileService(ApplicationServerFiles(server)),
-        # TEMP: kept on this computer until the desktop signs in; see local_agreements.py.
-        agreements=AgreementService(
-            LocalAgreements(
-                Environment.local_agreements_path(),
-                [AgreementMapper.legal_document_from_proto(d) for d in legal_documents],
-                lambda: datetime.now(UTC),
-            ),
-            temp_user_id(Environment.temp_user_id_path()),
-        ),
+        agreements=AgreementService(ApplicationServerAgreements(server)),
         legal_documents=legal_documents,
         slicer_configuration=SlicerConfigurationService(
             ApplicationServerSlicerConfiguration(server)

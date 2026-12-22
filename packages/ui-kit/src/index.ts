@@ -9,6 +9,10 @@ export {
 export { AboutBox, type AboutLegalDocument } from './components/about-box';
 export { Badge, type BadgeProps, BadgeTone } from './components/badge';
 export {
+  CheckFailedDialog,
+  type CheckFailedDialogProps,
+} from './components/check-failed-dialog';
+export {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,

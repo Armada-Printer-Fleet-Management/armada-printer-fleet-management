@@ -8,6 +8,7 @@ import {
   CardFooter,
   CardHeader,
   CardTitle,
+  CheckFailedDialog,
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
@@ -237,6 +238,15 @@ export function KitchenSink({ dialog }: { dialog: string | null }) {
         onSignIn={() => {}}
         onDismiss={() => {}}
       />
+      {dialog === 'check-failed' && (
+        <CheckFailedDialog
+          title="Could not check the agreements"
+          description="Example Organization needs this before it opens."
+          onRetry={() => {}}
+        >
+          Something went wrong. Try again in a moment.
+        </CheckFailedDialog>
+      )}
       {dialog === 'legal' && (
         <LegalAgreementDialog
           applicationTitle="Example Organization"

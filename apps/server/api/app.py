@@ -137,7 +137,11 @@ def build_app(parts: AppParts) -> FastAPI:
     mount_rpc(
         app,
         AgreementServiceASGIApplication(
-            AgreementServiceImplementation(services.agreements, organization.legal_documents)
+            AgreementServiceImplementation(
+                services.agreements,
+                organization.legal_documents,
+                caller=parts.caller,
+            )
         ),
     )
     mount_rpc(

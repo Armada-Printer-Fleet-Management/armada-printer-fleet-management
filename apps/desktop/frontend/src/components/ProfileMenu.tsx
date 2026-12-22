@@ -3,6 +3,7 @@ import { type ToggleEvent, useId, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 
 import { session, signOut } from '../ipc/session';
+import { announceSessionChanged } from '../lib/session-events';
 import { routePaths } from '../routes';
 import { RailLabel, railItemClass } from './RailLabel';
 
@@ -31,7 +32,10 @@ export function ProfileMenu({ expanded }: { expanded: boolean }) {
     // The backend clears the session even when the provider is unreachable, so always leave.
     void signOut()
       .catch(() => undefined)
-      .finally(() => navigate(routePaths.login.path));
+      .finally(() => {
+        announceSessionChanged();
+        void navigate(routePaths.login.path);
+      });
   };
 
   return (
