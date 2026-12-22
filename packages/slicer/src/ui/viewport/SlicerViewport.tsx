@@ -1,9 +1,15 @@
 import { cn } from '@armada/ui-kit';
 import * as React from 'react';
 
+import type { ToolpathFeature } from '../../gen/print_preparation/slicing/v1/slice_summary_pb';
+import type { Toolpaths } from '../../slicing/types';
+import type { ColourBy } from '../layers/line-types';
 import type { LoadedModel } from '../model/load-model';
-import { type BuildVolume, SlicerScene } from './scene';
+import { type BuildVolume, SlicerScene, type SlicerView } from './scene';
 import { onThemeChange } from './theme-colours';
+import type { LayerWindow } from './toolpath-layer';
+
+const NO_HIDDEN_LINES: ReadonlySet<ToolpathFeature> = new Set();
 
 /** What a page can ask of the 3D view. */
 export interface SlicerViewportHandle {
@@ -19,10 +25,37 @@ export interface SlicerViewportProps {
   buildVolumeVisible?: boolean;
   /** Share of the model's height to cut at, 0 to 1; unset shows all of it. */
   crossSection?: number;
+  /** The model, or the toolpaths layer by layer. */
+  view?: SlicerView;
+  toolpaths?: Toolpaths;
+  /** Which layers and moves the layer view draws. */
+  layerWindow?: LayerWindow;
+  hiddenLines?: ReadonlySet<ToolpathFeature>;
+  /** Whether the layer view marks where each outer-wall loop starts. */
+  seamsVisible?: boolean;
+  /** Whether the layer view outlines the layers above the current one. */
+  ghostVisible?: boolean;
+  /** Whether the model view draws lines along the model's sharp edges. */
+  edgesVisible?: boolean;
+  colourBy?: ColourBy;
+  /** Keys pressed while the 3D view has focus, such as the layer view's arrow keys. */
+  onKeyDown?: React.KeyboardEventHandler<HTMLCanvasElement>;
   className?: string;
   /** Laid over the view: its toolbars, readouts and messages. */
   children?: React.ReactNode;
   ref?: React.Ref<SlicerViewportHandle>;
+}
+
+/** The 3D view's accessible name for what it shows: the open model, or the imported G-code. */
+export function slicerViewportLabel(
+  view: SlicerView,
+  model: File | undefined,
+  gcode: File | undefined,
+): string {
+  if (view === 'layers') {
+    return gcode ? `Layer view of ${gcode.name}` : 'Layer view';
+  }
+  return model ? `3D view of ${model.name}` : '3D view of the bed';
 }
 
 function prefersReducedMotion() {
@@ -43,6 +76,15 @@ export function SlicerViewport({
   model,
   buildVolumeVisible = true,
   crossSection,
+  view = 'model',
+  toolpaths,
+  layerWindow,
+  hiddenLines = NO_HIDDEN_LINES,
+  seamsVisible = false,
+  ghostVisible = false,
+  edgesVisible = true,
+  colourBy = 'line-type',
+  onKeyDown,
   className,
   children,
   ref,
@@ -94,6 +136,38 @@ export function SlicerViewport({
     sceneRef.current?.setBuildVolumeVisible(buildVolumeVisible);
   }, [buildVolumeVisible]);
 
+  React.useEffect(() => {
+    sceneRef.current?.setView(view);
+  }, [view]);
+
+  React.useEffect(() => {
+    sceneRef.current?.setToolpaths(toolpaths);
+  }, [toolpaths]);
+
+  React.useEffect(() => {
+    if (layerWindow) sceneRef.current?.setLayerWindow(layerWindow);
+  }, [layerWindow]);
+
+  React.useEffect(() => {
+    sceneRef.current?.setHiddenLines(hiddenLines);
+  }, [hiddenLines]);
+
+  React.useEffect(() => {
+    sceneRef.current?.setSeamsVisible(seamsVisible);
+  }, [seamsVisible]);
+
+  React.useEffect(() => {
+    sceneRef.current?.setGhostVisible(ghostVisible);
+  }, [ghostVisible]);
+
+  React.useEffect(() => {
+    sceneRef.current?.setEdgesVisible(edgesVisible);
+  }, [edgesVisible]);
+
+  React.useEffect(() => {
+    sceneRef.current?.setColourBy(colourBy);
+  }, [colourBy]);
+
   React.useImperativeHandle(ref, () => ({
     fit: () => sceneRef.current?.fit(),
   }));
@@ -122,12 +196,13 @@ export function SlicerViewport({
             tabIndex={0}
             aria-label={label}
             aria-describedby={hintId}
+            onKeyDown={onKeyDown}
             className="absolute inset-0 block size-full touch-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
           />
           <p id={hintId} className="sr-only">
-            Drag to rotate, right-drag to pan and scroll to zoom towards the
-            pointer. With the view focused, the arrow keys pan and Shift with an
-            arrow key rotates.
+            {view === 'layers'
+              ? 'Drag to rotate, right-drag to pan and scroll to zoom towards the pointer. With the view focused, the up and down arrow keys step one layer and the left and right arrow keys step one move.'
+              : 'Drag to rotate, right-drag to pan and scroll to zoom towards the pointer. With the view focused, the arrow keys pan and Shift with an arrow key rotates.'}
           </p>
           {children}
         </>

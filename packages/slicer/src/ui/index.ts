@@ -33,11 +33,44 @@ export {
   type PrinterTypeSource,
   type PrinterTypesState,
 } from './shell/use-printer-types';
-export { ModelInfo } from './viewport/ModelInfo';
-export type { BuildVolume } from './viewport/scene';
+export { GcodeStatus, type GcodeStatusProps } from './layers/GcodeStatus';
+export { PrintSummary, type PrintSummaryProps } from './layers/PrintSummary';
 export {
+  LayerSlider,
+  MoveSlider,
+  type LayerSliderProps,
+  type MoveSliderProps,
+} from './layers/LayerSliders';
+export type { ColourBy } from './layers/line-types';
+export {
+  GCODE_FILE_ACCEPT,
+  gcodeFileProblem,
+  useGcodeFile,
+  type GcodeFileState,
+} from './layers/use-gcode-file';
+export {
+  useLayerView,
+  type ArrowOwner,
+  type LayerViewOptions,
+  type LayerViewState,
+} from './layers/use-layer-view';
+export {
+  OpenFileButton,
+  SLICER_FILE_ACCEPT,
+  type OpenFileButtonProps,
+} from './shell/OpenFileButton';
+export { ModelInfo } from './viewport/ModelInfo';
+export type { BuildVolume, SlicerView } from './viewport/scene';
+export type { LayerWindow } from './viewport/toolpath-layer';
+export {
+  slicerViewportLabel,
   SlicerViewport,
   type SlicerViewportHandle,
   type SlicerViewportProps,
 } from './viewport/SlicerViewport';
 export { ViewToolbar, type ViewToolbarProps } from './viewport/ViewToolbar';
+export {
+  ViewOptions,
+  type ViewOption,
+  type ViewOptionsProps,
+} from './viewport/ViewOptions';
