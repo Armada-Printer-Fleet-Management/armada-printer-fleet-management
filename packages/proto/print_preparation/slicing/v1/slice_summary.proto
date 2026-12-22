@@ -39,6 +39,16 @@ message FeatureStat {
   double distance_mm = 2;
   // Time the printer spends on it, when the G-code says.
   google.protobuf.Duration time = 3;
+  // Length of filament it uses.
+  double filament_mm = 4;
+}
+
+// How much filament one extruder feeds into a print.
+message ExtruderStat {
+  // The extruder, counted from zero, as the G-code's T commands number it.
+  uint32 extruder = 1;
+  // Length of filament it feeds.
+  double filament_mm = 2;
 }
 
 // A small, slicer-independent description of a sliced print, computed from its G-code. Small
@@ -56,4 +66,6 @@ message SliceSummary {
   print_preparation.v1.BoundingBoxMm bounds = 5;
   // How much of each feature the print has.
   repeated FeatureStat feature_stats = 6;
+  // How much filament each extruder feeds, one entry per extruder that extrudes.
+  repeated ExtruderStat extruder_stats = 7;
 }

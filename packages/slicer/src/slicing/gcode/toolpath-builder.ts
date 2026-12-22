@@ -9,8 +9,10 @@ const INITIAL_SEGMENTS = 1 << 16;
 export class ToolpathBuilder {
   private positions = new Float32Array(INITIAL_SEGMENTS * FLOATS_PER_SEGMENT);
   private features = new Uint8Array(INITIAL_SEGMENTS);
+  private extruders = new Uint8Array(INITIAL_SEGMENTS);
   private readonly layerStarts: number[] = [];
   private readonly layerZ: number[] = [];
+  private readonly layerSeconds: number[] = [];
   private count = 0;
 
   constructor(private readonly segmentBudget: number) {}
@@ -22,12 +24,15 @@ export class ToolpathBuilder {
   startLayer(z: number): void {
     this.layerStarts.push(this.count);
     this.layerZ.push(z);
+    this.layerSeconds.push(0);
   }
 
   add(
     from: readonly [number, number, number],
     to: readonly [number, number, number],
     feature: number,
+    extruder: number,
+    seconds: number,
   ): void {
     if (this.count >= this.segmentBudget) {
       throw new SlicerJobError([
@@ -49,6 +54,11 @@ export class ToolpathBuilder {
     positions[at + 4] = to[1];
     positions[at + 5] = to[2];
     this.features[this.count] = feature;
+    this.extruders[this.count] = extruder;
+    const layer = this.layerSeconds.length - 1;
+    if (layer >= 0) {
+      this.layerSeconds[layer] = (this.layerSeconds[layer] ?? 0) + seconds;
+    }
     this.count++;
   }
 
@@ -57,8 +67,10 @@ export class ToolpathBuilder {
     return {
       positions: this.positions.subarray(0, this.count * FLOATS_PER_SEGMENT),
       features: this.features.subarray(0, this.count),
+      extruders: this.extruders.subarray(0, this.count),
       layerStarts: Uint32Array.from(this.layerStarts),
       layerZ: Float32Array.from(this.layerZ),
+      layerSeconds: Float32Array.from(this.layerSeconds),
     };
   }
 
@@ -68,7 +80,10 @@ export class ToolpathBuilder {
     positions.set(this.positions);
     const features = new Uint8Array(segments);
     features.set(this.features);
+    const extruders = new Uint8Array(segments);
+    extruders.set(this.extruders);
     this.positions = positions;
     this.features = features;
+    this.extruders = extruders;
   }
 }

@@ -16,8 +16,8 @@
     {
       "name": "3DBenchy_MK4S.gcode",
       "kind": "gcode",
-      "sizeBytes": 6100833,
-      "sha256": "ce71a33da619084bc762b337d342aecdd1ce95e8ea1e39fd13d32141df5a6e11",
+      "sizeBytes": 6101023,
+      "sha256": "9e3774659563b9d005d395eb3f5daec3a894088e1443ed0d79ee6eb946f03b53",
       "printer": "Original Prusa MK4S",
       "generator": "Cura_SteamEngine 5.13.0, the development server's slice profile, by packages/slicer/scripts/generate-test-gcode.ts"
     }
