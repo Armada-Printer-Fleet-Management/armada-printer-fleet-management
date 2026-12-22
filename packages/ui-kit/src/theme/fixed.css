@@ -27,6 +27,8 @@
   --model-face: light-dark(#8d99a6, #d3d9df);
   --model-side: light-dark(#6f7b88, #a5adb7);
   --model-shade: light-dark(#56616d, #89929d);
+  /* The model's sharp edges, darker than any face so its shape reads at a glance. */
+  --model-edge: light-dark(#323b45, #575e68);
   --heat: light-dark(#c8506a, #ff5a5a);
   --build-volume: light-dark(#8a9bb0, #767b84);
 
@@ -38,4 +40,17 @@
   --line-support: light-dark(#4a9a7a, #4cc3ff);
   --line-skirt: light-dark(#8a6ab8, #c9a5ff);
   --line-travel: light-dark(#a3b1c2, #767b84);
+  --line-support-interface: light-dark(#2e6b58, #2f8fd8);
+  --line-prime-tower: light-dark(#8a5a3c, #d98c5f);
+  /* Extrusion whose purpose the G-code does not say, such as from an unrecognised slicer. */
+  --line-unknown: light-dark(#5f6b78, #b8bec7);
+  /* Where each outer-wall loop starts; it sits on the outer wall, so it contrasts with that too. */
+  --line-seam: light-dark(#1f2329, #ffffff);
+
+  /* One colour per extruder, when toolpaths are coloured by extruder. Not the filament's colour,
+     which the G-code rarely states. */
+  --extruder-0: light-dark(#39424e, #9aa3ad);
+  --extruder-1: light-dark(#a3561a, #f5a623);
+  --extruder-2: light-dark(#2f6fb0, #5ea8ff);
+  --extruder-3: light-dark(#7a4fb0, #c9a5ff);
 }
