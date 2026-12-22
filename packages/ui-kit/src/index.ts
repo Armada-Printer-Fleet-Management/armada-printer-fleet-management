@@ -42,6 +42,17 @@ export {
   type SegmentedControlProps,
 } from './components/segmented-control';
 export {
+  RangeSlider,
+  Slider,
+  type RangeSliderProps,
+  type SliderProps,
+} from './components/slider';
+export {
+  StatTile,
+  type StatTileProps,
+  type StatTileTone,
+} from './components/stat-tile';
+export {
   SignInControls,
   type SignInControlsProps,
   type SignInStatus,
@@ -121,6 +132,14 @@ export { FileIcon } from './icons/file-icon';
 export { FitViewIcon } from './icons/fit-view-icon';
 export { UploadIcon } from './icons/upload-icon';
 export { ChevronLeftIcon } from './icons/chevron-left-icon';
+export { ChevronRightIcon } from './icons/chevron-right-icon';
+export { EyeIcon } from './icons/eye-icon';
+export {
+  Popover,
+  type PopoverProps,
+  type PopoverTriggerProps,
+} from './components/popover';
+export { ClipboardCheckIcon } from './icons/clipboard-check-icon';
 export { type IconProps } from './icons/create-icon';
 export { DashboardIcon } from './icons/dashboard-icon';
 export { DevToolsIcon } from './icons/dev-tools-icon';
@@ -128,8 +147,11 @@ export { FleetIcon } from './icons/fleet-icon';
 export { HelpCircleIcon } from './icons/help-circle-icon';
 export { HomeIcon } from './icons/home-icon';
 export { ImageIcon } from './icons/image-icon';
+export { InfoIcon } from './icons/info-icon';
+export { LayersIcon } from './icons/layers-icon';
 export { LogInIcon } from './icons/log-in-icon';
 export { LogOutIcon } from './icons/log-out-icon';
+export { ModelIcon } from './icons/model-icon';
 export { MonitorIcon } from './icons/monitor-icon';
 export { MoonIcon } from './icons/moon-icon';
 export { PrinterIcon } from './icons/printer-icon';
@@ -139,6 +161,11 @@ export { StatisticsIcon } from './icons/statistics-icon';
 export { SunIcon } from './icons/sun-icon';
 export { UserIcon } from './icons/user-icon';
 export { UsersIcon } from './icons/users-icon';
+export {
+  formatDuration,
+  SECONDS_PER_HOUR,
+  SECONDS_PER_MINUTE,
+} from './lib/format';
 export { cn } from './lib/utils';
 export {
   requestFailureMessage,

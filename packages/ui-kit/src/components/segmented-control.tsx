@@ -68,7 +68,7 @@ export function SegmentedControl<V extends string>({
             />
             <span
               className={cn(
-                'flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-sm text-sm font-medium text-muted-foreground',
+                'flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-sm text-sm font-medium whitespace-nowrap text-muted-foreground',
                 'hover:bg-secondary-hover hover:text-foreground',
                 'peer-checked:bg-card peer-checked:text-foreground peer-checked:shadow-sm',
                 'peer-focus-visible:outline-2 peer-focus-visible:outline-offset-1 peer-focus-visible:outline-ring',

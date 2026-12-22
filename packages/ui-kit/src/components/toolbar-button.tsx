@@ -40,6 +40,7 @@ const ToolbarButton = React.forwardRef<HTMLButtonElement, ToolbarButtonProps>(
           'flex size-10 items-center justify-center rounded-md text-foreground',
           'enabled:cursor-pointer enabled:hover:bg-secondary-hover',
           'aria-pressed:bg-secondary aria-pressed:text-primary',
+          'aria-expanded:bg-secondary aria-expanded:text-primary',
           'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
           'disabled:cursor-not-allowed disabled:opacity-50',
           className,

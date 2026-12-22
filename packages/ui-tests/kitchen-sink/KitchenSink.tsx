@@ -13,17 +13,22 @@ import {
   CollapsibleTrigger,
   CrossSectionIcon,
   FileDropTarget,
+  EyeIcon,
   FileIcon,
   FitViewIcon,
   HomeIcon,
   LegalAgreementDialog,
   OrganizationLogo,
   PrinterIcon,
+  RangeSlider,
   SegmentedControl,
   SettingsIcon,
   SignInControls,
   SignInDialog,
+  Slider,
+  StatTile,
   ThemeSwitcher,
+  Popover,
   Toolbar,
   ToolbarButton,
   Tooltip,
@@ -75,6 +80,8 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
  */
 export function KitchenSink({ dialog }: { dialog: string | null }) {
   const [view, setView] = useState<View>('list');
+  const [volume, setVolume] = useState(6);
+  const [layers, setLayers] = useState<[number, number]>([5, 40]);
 
   return (
     <main className="grid min-h-screen gap-8 bg-background p-6 text-foreground">
@@ -109,6 +116,64 @@ export function KitchenSink({ dialog }: { dialog: string | null }) {
           iconOnly
           orientation="vertical"
         />
+      </Section>
+
+      <Section title="Slider">
+        <div className="w-64">
+          <Slider
+            label="Volume"
+            min={0}
+            max={10}
+            value={volume}
+            onValueChange={setVolume}
+          />
+        </div>
+        <div className="w-64">
+          <Slider
+            label="Disabled volume"
+            min={0}
+            max={10}
+            value={4}
+            onValueChange={() => undefined}
+            disabled
+          />
+        </div>
+        <div className="h-48">
+          <RangeSlider
+            lowLabel="Lowest layer"
+            highLabel="Highest layer"
+            min={1}
+            max={50}
+            value={layers}
+            onValueChange={setLayers}
+            orientation="vertical"
+          />
+        </div>
+      </Section>
+
+      <Section title="Stat tile">
+        <dl className="grid w-80 grid-cols-2 gap-2">
+          <StatTile tone="accent" label="Print time" value="2 h 03 m" />
+          <StatTile tone="accent" label="Filament" value="13 g" />
+          <StatTile label="Height" value="80.0 mm" />
+          <StatTile label="Layer time" value="22 s" />
+        </dl>
+      </Section>
+
+      <Section title="Popover">
+        <Popover
+          label="Display options"
+          trigger={(triggerProps) => (
+            <ToolbarButton
+              {...triggerProps}
+              label="Display options"
+              icon={EyeIcon}
+              tooltipSide="right"
+            />
+          )}
+        >
+          <p className="p-2 text-sm text-foreground">Panel content</p>
+        </Popover>
       </Section>
 
       <Section title="Tooltip">
