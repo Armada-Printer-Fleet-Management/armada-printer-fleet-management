@@ -5,6 +5,7 @@ from core_domain.ids.agreement_id import AgreementId
 from core_domain.ids.brand_id import BrandId
 from core_domain.ids.command_id import CommandId
 from core_domain.ids.file_id import FileId
+from core_domain.ids.notification_id import NotificationId
 from core_domain.ids.print_job_id import PrintJobId
 from core_domain.ids.printer_id import PrinterId
 from core_domain.ids.printer_queue_id import PrinterQueueId
@@ -17,6 +18,7 @@ __all__ = [
     "BrandId",
     "CommandId",
     "FileId",
+    "NotificationId",
     "PrintJobId",
     "PrinterId",
     "PrinterQueueId",

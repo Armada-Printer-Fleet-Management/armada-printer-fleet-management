@@ -394,13 +394,13 @@
           Notification: { d: 'notification', f: ['no broadcast_id column'], fw: 1, c: [
             ['id', 'uuid', 'pk', ''],
             ['user_id', 'uuid', 'ref', 'User', 'Who receives it.'],
-            ['type', 'enum', '', '', 'job_status, low_balance, broadcast.'],
+            ['type', 'enum', '', '', 'job_status, low_balance, broadcast, test.'],
             ['channel', 'enum', '', '', 'email, in_app.'],
             ['subject', 'text', '', ''],
             ['body', 'text', '', ''],
             ['print_job_id', 'uuid?', 'ref', 'PrintJob'],
             ['dedupe_key', 'text', '', '', 'Unique. One notification per meaningful event.'],
-            ['status', 'enum', '', '', 'pending, sent, failed.'],
+            ['status', 'enum', '', '', 'pending, submitted, delayed, delivered, failed. An email is submitted once the mail server queues it; its delivery reports move it on.'],
             ['sent_at', 'timestamp?', '', ''],
             ['read_at', 'timestamp?', '', '']] },
           Broadcast: { d: 'notification', f: ['fans out: one Notification per recipient'], c: [
