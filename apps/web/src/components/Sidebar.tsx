@@ -11,7 +11,7 @@ import {
   type IconProps,
 } from '@armada/ui-kit';
 import { type ComponentType, useEffect, useState } from 'react';
-import { NavLink } from 'react-router';
+import { Link, NavLink } from 'react-router';
 
 import { useAuth } from '../lib/auth-context';
 import { devToolsEnabled } from '../lib/dev-tools';
@@ -21,6 +21,11 @@ const focusRing =
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 const itemClass = cn(
   'flex h-10 items-center gap-2.5 rounded-full px-3.5 text-sm',
+  focusRing,
+);
+
+const newPrintClass = cn(
+  'flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-lg text-sm font-semibold',
   focusRing,
 );
 
@@ -160,19 +165,31 @@ export function Sidebar({ onNewPrint }: { onNewPrint?: () => void }) {
           <p className="mt-1 text-xs text-muted-foreground">{tagline}</p>
         )}
       </div>
-      <button
-        type="button"
-        onClick={onNewPrint}
-        className={cn(
-          'flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-primary text-sm font-semibold text-primary-foreground hover:bg-primary-hover',
-          focusRing,
-        )}
-      >
-        <span aria-hidden="true" className="text-lg font-normal">
-          +
-        </span>
-        New print
-      </button>
+      <div className="flex flex-col gap-2">
+        <Link
+          to={routePaths.slicer.path}
+          className={cn(
+            newPrintClass,
+            'bg-primary text-primary-foreground hover:bg-primary-hover',
+          )}
+        >
+          <span aria-hidden="true" className="text-lg font-normal">
+            +
+          </span>
+          New print
+        </Link>
+        {/* BIG TODO: the upload dialog is kept beside the slicer until the team picks one way to start a print. */}
+        <button
+          type="button"
+          onClick={onNewPrint}
+          className={cn(
+            newPrintClass,
+            'bg-secondary text-foreground hover:bg-secondary-hover',
+          )}
+        >
+          PREV DESIGN?: + New Print
+        </button>
+      </div>
       <ul className="flex flex-col gap-1">
         {navRoutes.map((route) => (
           <SidebarLink key={route.path} {...route} />

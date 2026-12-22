@@ -1,6 +1,9 @@
 import { cn } from '@armada/ui-kit';
 import type * as React from 'react';
 
+const PANEL_MOTION =
+  'transition-[width] duration-300 ease-out motion-reduce:transition-none';
+
 export interface SlicerShellProps {
   /** The page's own header: back link, file, printer and the page's actions. */
   header: React.ReactNode;
@@ -8,6 +11,10 @@ export interface SlicerShellProps {
   children: React.ReactNode;
   left?: React.ReactNode;
   right?: React.ReactNode;
+  /** Slides the left panel shut, keeping its content mounted so it slides open again. */
+  leftCollapsed?: boolean;
+  /** Widens the right panel to half the page, for content that needs the room. */
+  rightExpanded?: boolean;
   /** The decision or submit bar along the bottom. */
   footer?: React.ReactNode;
   /**
@@ -27,6 +34,8 @@ export function SlicerShell({
   children,
   left,
   right,
+  leftCollapsed = false,
+  rightExpanded = false,
   footer,
   mainLandmark = true,
   className,
@@ -41,13 +50,27 @@ export function SlicerShell({
       </header>
       <div className="flex min-h-0 flex-1">
         {left && (
-          <aside className="w-[300px] shrink-0 overflow-y-auto border-r border-border bg-card">
-            {left}
+          <aside
+            inert={leftCollapsed}
+            className={cn(
+              PANEL_MOTION,
+              'shrink-0 overflow-x-hidden overflow-y-auto border-border bg-card',
+              leftCollapsed ? 'w-0' : 'w-[300px] border-r',
+            )}
+          >
+            {/* A fixed width, so the content slides rather than reflowing as the panel shuts. */}
+            <div className="w-[300px]">{left}</div>
           </aside>
         )}
         <View className="relative min-w-0 flex-1">{children}</View>
         {right && (
-          <aside className="w-[320px] shrink-0 overflow-y-auto border-l border-border bg-card">
+          <aside
+            className={cn(
+              PANEL_MOTION,
+              'shrink-0 overflow-y-auto border-l border-border bg-card',
+              rightExpanded ? 'w-1/2' : 'w-[320px]',
+            )}
+          >
             {right}
           </aside>
         )}

@@ -27,6 +27,13 @@ window.matchMedia = (query: string) =>
     removeEventListener: () => undefined,
   }) as unknown as MediaQueryList;
 
+// jsdom has no ResizeObserver; the slicer page's stage indicator watches its own width.
+globalThis.ResizeObserver = class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
+
 function renderApp() {
   render(
     <ThemeProvider initialPreference="system">
