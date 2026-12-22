@@ -1,5 +1,8 @@
 import { Color, SRGBColorSpace } from 'three';
 
+import type { ToolpathFeature } from '../../gen/print_preparation/slicing/v1/slice_summary_pb';
+import { EXTRUDER_COLOURS, LINE_TYPES } from '../layers/line-types';
+
 // A 2D canvas stores each colour channel as one byte.
 const CANVAS_CHANNEL_MAX = 255;
 
@@ -11,10 +14,17 @@ export const VIEWPORT_TOKENS = {
   modelFace: '--model-face',
   modelSide: '--model-side',
   modelShade: '--model-shade',
+  modelEdge: '--model-edge',
   buildVolume: '--build-volume',
+  seam: '--line-seam',
 } as const;
 
-export type ViewportColours = Record<keyof typeof VIEWPORT_TOKENS, Color>;
+export type ViewportColours = Record<keyof typeof VIEWPORT_TOKENS, Color> & {
+  /** Each line type's colour, by ToolpathFeature. */
+  lines: ReadonlyMap<ToolpathFeature, Color>;
+  /** One colour per extruder token, in order. */
+  extruders: readonly Color[];
+};
 
 /**
  * Reads the tokens as colours WebGL can use. Each token is a light-dark() pair that only a computed
@@ -51,7 +61,13 @@ export function readViewportColours(within: Element): ViewportColours {
       modelFace: read(VIEWPORT_TOKENS.modelFace),
       modelSide: read(VIEWPORT_TOKENS.modelSide),
       modelShade: read(VIEWPORT_TOKENS.modelShade),
+      modelEdge: read(VIEWPORT_TOKENS.modelEdge),
       buildVolume: read(VIEWPORT_TOKENS.buildVolume),
+      seam: read(VIEWPORT_TOKENS.seam),
+      lines: new Map(
+        LINE_TYPES.map((type) => [type.feature, read(type.token)]),
+      ),
+      extruders: EXTRUDER_COLOURS.map((colour) => read(colour.token)),
     };
   } finally {
     probe.remove();

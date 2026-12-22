@@ -1,5 +1,6 @@
 /**
- * The 3D view's scene: bed, build volume and model, drawn with three.js on demand.
+ * The 3D view's scene: bed, build volume, and either the model or its toolpaths (ToolpathLayer),
+ * drawn with three.js on demand.
  *
  *   React (SlicerViewport) ──set*()──▶ SlicerScene ──requestRender()──▶ one frame on next paint
  *                                        ▲   │
@@ -34,8 +35,13 @@ import {
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
+import type { ToolpathFeature } from '../../gen/print_preparation/slicing/v1/slice_summary_pb';
+import type { Toolpaths } from '../../slicing/types';
+import type { ColourBy } from '../layers/line-types';
 import type { LoadedModel } from '../model/load-model';
+import { modelEdges } from './model-edges';
 import { readViewportColours, type ViewportColours } from './theme-colours';
+import { type LayerWindow, ToolpathLayer } from './toolpath-layer';
 
 const GRID_SPACING_MM = 20;
 // Lets the last grid line through when the bed size is not a whole number of grid spaces.
@@ -79,10 +85,16 @@ const LIGHT_DIRECTION = directionFromBed(
   LIGHT_DEGREES_RIGHT_OF_FRONT,
   LIGHT_DEGREES_ABOVE_BED,
 );
+// Where faces meet at more than this angle, the model draws an edge line; flatter seams between
+// triangles of one curved surface draw none.
+const MODEL_EDGE_DEGREES = 30;
 // With nothing to frame, frame a box this size.
 const EMPTY_FRAME_MM = 200;
 // Red, green and blue for each vertex.
 const COLOUR_CHANNELS = 3;
+
+/** What the view shows: the model, or the toolpaths of its G-code layer by layer. */
+export type SlicerView = 'model' | 'layers';
 
 /** The space a printer can print in, in millimetres. */
 export interface BuildVolume {
@@ -105,6 +117,18 @@ export class SlicerScene {
   private cutFraction: number | undefined;
   private model: LoadedModel | undefined;
   private modelMesh: Mesh<BufferGeometry, MeshBasicMaterial> | undefined;
+  private view: SlicerView = 'model';
+  private toolpaths: ToolpathLayer | undefined;
+  private layerWindow: LayerWindow | undefined;
+  private hiddenLines: ReadonlySet<ToolpathFeature> = new Set();
+  private seamsVisible = false;
+  private ghostVisible = false;
+  private edgesVisible = true;
+  private colourBy: ColourBy = 'line-type';
+  private modelEdges:
+    LineSegments<BufferGeometry, LineBasicMaterial> | undefined;
+  private edgesJob: AbortController | undefined;
+  private readonly size = { width: 1, height: 1 };
   private colours: ViewportColours;
   private frame = 0;
   private flight = 0;
@@ -134,7 +158,107 @@ export class SlicerScene {
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
+    this.size.width = width;
+    this.size.height = height;
+    this.toolpaths?.setResolution(width, height);
     this.requestRender();
+  }
+
+  /** Shows the model or the toolpaths. In the layer view the arrow keys step layers, not the camera. */
+  setView(view: SlicerView) {
+    if (view === this.view) return;
+    this.view = view;
+    if (view === 'layers') this.controls.stopListenToKeyEvents();
+    else this.controls.listenToKeyEvents(this.canvas);
+    this.applyView();
+    this.fit(false);
+  }
+
+  /** Draws a print's toolpaths in the layer view, replacing any shown before. */
+  setToolpaths(toolpaths: Toolpaths | undefined) {
+    if (this.toolpaths) {
+      this.scene.remove(this.toolpaths.object);
+      this.toolpaths.dispose();
+      this.toolpaths = undefined;
+    }
+    if (toolpaths) {
+      const layer = new ToolpathLayer(toolpaths, this.colours);
+      layer.setResolution(this.size.width, this.size.height);
+      layer.setHidden(this.hiddenLines);
+      layer.setSeamsVisible(this.seamsVisible);
+      layer.setGhostVisible(this.ghostVisible);
+      layer.setColourBy(this.colourBy);
+      if (this.layerWindow) layer.setWindow(this.layerWindow);
+      this.toolpaths = layer;
+      this.placeToolpaths();
+      this.scene.add(layer.object);
+    }
+    this.applyView();
+    if (this.view === 'layers') this.fit(false);
+    this.renderWhenCompiled();
+  }
+
+  setLayerWindow(window: LayerWindow) {
+    this.layerWindow = window;
+    this.toolpaths?.setWindow(window);
+    this.requestRender();
+  }
+
+  setHiddenLines(hidden: ReadonlySet<ToolpathFeature>) {
+    this.hiddenLines = hidden;
+    this.toolpaths?.setHidden(hidden);
+    this.requestRender();
+  }
+
+  setSeamsVisible(visible: boolean) {
+    this.seamsVisible = visible;
+    this.toolpaths?.setSeamsVisible(visible);
+    this.requestRender();
+  }
+
+  /** Shows or hides the faint outline of the layers above the current one. */
+  setGhostVisible(visible: boolean) {
+    this.ghostVisible = visible;
+    this.toolpaths?.setGhostVisible(visible);
+    this.requestRender();
+  }
+
+  /** Shows or hides the lines drawn along the model's sharp edges. */
+  setEdgesVisible(visible: boolean) {
+    this.edgesVisible = visible;
+    if (this.modelEdges) this.modelEdges.visible = visible;
+    this.requestRender();
+  }
+
+  setColourBy(colourBy: ColourBy) {
+    this.colourBy = colourBy;
+    this.toolpaths?.setColourBy(colourBy);
+    this.renderWhenCompiled();
+  }
+
+  private applyView() {
+    if (this.modelMesh) this.modelMesh.visible = this.view === 'model';
+    if (this.toolpaths) this.toolpaths.object.visible = this.view === 'layers';
+    this.requestRender();
+  }
+
+  /**
+   * Moves the toolpaths onto the bed. G-code puts its origin at the bed's front-left corner, where
+   * the scene's origin is the bed centre. Without a printer, the print is centred instead.
+   */
+  private placeToolpaths() {
+    const layer = this.toolpaths;
+    if (!layer) return;
+    if (this.buildVolume) {
+      layer.object.position.set(
+        -this.buildVolume.widthMm / 2,
+        -this.buildVolume.depthMm / 2,
+        0,
+      );
+    } else if (!layer.bounds.isEmpty()) {
+      const centre = layer.bounds.getCenter(new Vector3());
+      layer.object.position.set(-centre.x, -centre.y, 0);
+    }
   }
 
   setBuildVolume(volume: BuildVolume | undefined) {
@@ -146,6 +270,7 @@ export class SlicerScene {
     this.buildVolume = volume;
     this.clearBed();
     if (volume) this.drawBed(volume);
+    this.placeToolpaths();
     this.fit(false);
     this.renderWhenCompiled();
   }
@@ -159,24 +284,67 @@ export class SlicerScene {
   /** Shows the model, framed from the default view. The model's geometry is drawn as given. */
   setModel(model: LoadedModel | undefined) {
     if (model === this.model) return;
+    this.edgesJob?.abort();
+    this.edgesJob = undefined;
+    this.canvas.removeAttribute('aria-busy');
     if (this.modelMesh) {
       this.scene.remove(this.modelMesh);
       this.modelMesh.geometry.dispose();
       this.modelMesh.material.dispose();
+      this.modelEdges?.geometry.dispose();
+      this.modelEdges?.material.dispose();
       this.modelMesh = undefined;
+      this.modelEdges = undefined;
     }
     this.model = model;
     if (model) {
       this.modelMesh = new Mesh(
         model.geometry,
-        new MeshBasicMaterial({ vertexColors: true, side: DoubleSide }),
+        // Faces sit a hair deeper than their edge lines, so the lines never flicker through them.
+        new MeshBasicMaterial({
+          vertexColors: true,
+          side: DoubleSide,
+          polygonOffset: true,
+          polygonOffsetFactor: 1,
+          polygonOffsetUnits: 1,
+        }),
       );
+      this.drawEdges(model);
       this.shadeModel();
       this.applyCut();
+      this.modelMesh.visible = this.view === 'model';
       this.scene.add(this.modelMesh);
     }
     this.fit(false);
     this.renderWhenCompiled();
+  }
+
+  /** Adds the model's sharp edges once a worker has found them; the model shows without them first. */
+  private drawEdges(model: LoadedModel) {
+    const positions = model.geometry.getAttribute('position').array;
+    if (!(positions instanceof Float32Array)) return;
+    const job = new AbortController();
+    this.edgesJob = job;
+    // Busy until the edges arrive, so assistive tech and tests know the picture is still changing.
+    this.canvas.setAttribute('aria-busy', 'true');
+    void modelEdges(positions, MODEL_EDGE_DEGREES, job.signal).then((edges) => {
+      if (this.edgesJob === job) this.canvas.removeAttribute('aria-busy');
+      if (!edges || job.signal.aborted || this.disposed || !this.modelMesh) {
+        return;
+      }
+      const geometry = new BufferGeometry();
+      geometry.setAttribute(
+        'position',
+        new BufferAttribute(edges, COORDINATES_PER_POINT),
+      );
+      const material = new LineBasicMaterial({ color: this.colours.modelEdge });
+      material.clippingPlanes = this.modelMesh.material.clippingPlanes;
+      // A child of the mesh, so it shows and hides with the model.
+      this.modelEdges = new LineSegments(geometry, material);
+      this.modelEdges.visible = this.edgesVisible;
+      this.modelMesh.add(this.modelEdges);
+      this.renderWhenCompiled();
+    });
   }
 
   /** Hides the model above this share of its height, 0 to 1, or shows all of it. */
@@ -196,8 +364,13 @@ export class SlicerScene {
     }
     // Moving the plane needs only a new frame; turning the cut on or off changes the shader.
     if (wasCut !== (fraction !== undefined)) {
-      material.clippingPlanes = fraction === undefined ? [] : [this.cut];
+      const planes = fraction === undefined ? [] : [this.cut];
+      material.clippingPlanes = planes;
       material.needsUpdate = true;
+      if (this.modelEdges) {
+        this.modelEdges.material.clippingPlanes = planes;
+        this.modelEdges.material.needsUpdate = true;
+      }
       this.renderWhenCompiled();
     } else {
       this.requestRender();
@@ -219,9 +392,15 @@ export class SlicerScene {
 
   dispose() {
     this.disposed = true;
+    this.edgesJob?.abort();
     cancelAnimationFrame(this.frame);
     cancelAnimationFrame(this.flight);
     this.controls.dispose();
+    if (this.toolpaths) {
+      // Its line materials are not ones release() knows, so it frees itself.
+      this.scene.remove(this.toolpaths.object);
+      this.toolpaths.dispose();
+    }
     this.scene.traverse(release);
     this.renderer.dispose();
   }
@@ -304,7 +483,15 @@ export class SlicerScene {
       box.expandByPoint(new Vector3(widthMm / 2, depthMm / 2, heightMm));
     }
     const modelBox = this.model?.geometry.boundingBox;
-    if (modelBox) box.union(modelBox);
+    if (modelBox && this.view === 'model') box.union(modelBox);
+    const printed = this.toolpaths?.bounds;
+    if (printed && !printed.isEmpty() && this.view === 'layers') {
+      box.union(
+        printed
+          .clone()
+          .translate(this.toolpaths?.object.position ?? new Vector3()),
+      );
+    }
     if (box.isEmpty()) {
       const half = EMPTY_FRAME_MM / 2;
       box.set(new Vector3(-half, -half, 0), new Vector3(half, half, half));
@@ -372,6 +559,8 @@ export class SlicerScene {
       this.drawBed(this.buildVolume);
     }
     this.shadeModel();
+    this.modelEdges?.material.color.copy(this.colours.modelEdge);
+    this.toolpaths?.setColours(this.colours);
   }
 
   /**
