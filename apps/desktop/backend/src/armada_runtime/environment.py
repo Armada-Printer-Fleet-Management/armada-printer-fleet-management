@@ -59,20 +59,6 @@ class Environment:
         return Environment.settings_path().with_name(name)
 
     @staticmethod
-    def temp_user_id_path() -> Path:
-        """Where the temporary user ID is kept, beside the settings file. It must outlive a
-        launch, and the renderer's own storage is wiped on every one."""
-        name = "temp-user-id.dev" if Environment.is_dev else "temp-user-id"
-        return Environment.settings_path().with_name(name)
-
-    @staticmethod
-    def local_agreements_path() -> Path:
-        """Where this Windows user's acceptance of the legal documents is kept, beside the
-        settings file, until the desktop signs in and the server records it."""
-        name = "agreements.dev.json" if Environment.is_dev else "agreements.json"
-        return Environment.settings_path().with_name(name)
-
-    @staticmethod
     def log_path() -> Path:
         """The active JSONL log file; rotated backups sit beside it. Dev keeps logs in the repo
         (gitignored) so they never mix with an installed app's."""

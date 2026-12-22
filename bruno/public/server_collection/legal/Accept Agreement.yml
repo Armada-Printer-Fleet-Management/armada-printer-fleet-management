@@ -1,0 +1,26 @@
+info:
+  name: Accept Agreement
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/server.v1.AgreementService/AcceptAgreement"
+  headers:
+    - name: Content-Type
+      value: application/json
+  body:
+    type: json
+    data: |-
+      {
+        "kind": "LEGAL_DOCUMENT_KIND_TERMS_OF_SERVICE",
+        "effectiveDate": "2026-11-16"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

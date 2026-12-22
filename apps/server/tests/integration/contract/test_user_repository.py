@@ -95,6 +95,18 @@ async def test_user_by_identity_provider_ref_finds_nobody_for_an_unknown_ref(
     assert await repository.user_by_identity_provider_ref(str(uuid4())) is None
 
 
+async def test_user_by_identity_provider_ref_picks_the_matching_user_of_several(
+    repository: UserRepository,
+) -> None:
+    users = await saved(repository, 3)
+    wanted = users[1]
+
+    found = await repository.user_by_identity_provider_ref(wanted.identity_provider_ref)
+
+    assert found is not None
+    assert found.id == wanted.id
+
+
 async def test_a_second_save_overwrites_the_first(repository: UserRepository) -> None:
     original = user()
     await repository.save(original)

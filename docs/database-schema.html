@@ -238,7 +238,7 @@
             ['created_at', 'timestamp', '', '', 'Rows are never updated or deleted.']] },
           Agreement: { d: 'legal', f: ['unique: user_id, kind, effective_date'], c: [
             ['id', 'uuid', 'pk', ''],
-            ['user_id', 'uuid', 'ref', 'User', 'Who accepted. No foreign key yet: until sign-in exists, clients send a temporary ID.'],
+            ['user_id', 'uuid', 'ref', 'User', 'Who accepted: the signed-in caller, read from their access token, never from the request.'],
             ['kind', 'enum', '', '', 'Which legal document, such as the licence.'],
             ['effective_date', 'date', '', '', 'The version accepted. A later version asks the user again.'],
             ['created_at', 'timestamp', '', '', 'When the user accepted.'],

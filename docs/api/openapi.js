@@ -1295,7 +1295,7 @@ window.OPENAPI_SPEC = {
       },
       "server.v1.AcceptAgreementRequest": {
         "additionalProperties": false,
-        "description": "Accepts one document version.",
+        "description": "Accepts one document version for the caller.",
         "properties": {
           "effectiveDate": {
             "description": "The version shown to the user. Refused when it is no longer the current one.",
@@ -1310,15 +1310,6 @@ window.OPENAPI_SPEC = {
             ],
             "description": "The document accepted.",
             "title": "kind"
-          },
-          "userId": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/id.v1.UserId"
-              }
-            ],
-            "description": "The user accepting. TEMP: the web sends its signed-in user's identity provider ID.",
-            "title": "user_id"
           }
         },
         "title": "AcceptAgreementRequest",
@@ -2012,27 +2003,16 @@ window.OPENAPI_SPEC = {
       },
       "server.v1.ListOutstandingLegalDocumentsRequest": {
         "additionalProperties": false,
-        "description": "Asks which current documents a user still has to accept.",
-        "properties": {
-          "userId": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/id.v1.UserId"
-              }
-            ],
-            "description": "The user. TEMP: the web sends its signed-in user's identity provider ID.",
-            "title": "user_id"
-          }
-        },
+        "description": "Asks which current documents the caller still has to accept.",
         "title": "ListOutstandingLegalDocumentsRequest",
         "type": "object"
       },
       "server.v1.ListOutstandingLegalDocumentsResponse": {
         "additionalProperties": false,
-        "description": "The documents a user still has to accept.",
+        "description": "The documents the caller still has to accept.",
         "properties": {
           "legalDocuments": {
-            "description": "Empty when the user has accepted every current document that asks for acceptance.",
+            "description": "Empty when the caller has accepted every current document that asks for acceptance.",
             "items": {
               "$ref": "#/components/schemas/legal.v1.LegalDocument"
             },
@@ -3344,7 +3324,7 @@ window.OPENAPI_SPEC = {
     },
     "/api/server.v1.AgreementService/AcceptAgreement": {
       "post": {
-        "description": "Records that a user accepted the current version of a document.",
+        "description": "Records that the caller accepted the current version of a document.",
         "operationId": "server.v1.AgreementService.AcceptAgreement",
         "parameters": [
           {
@@ -3530,7 +3510,7 @@ window.OPENAPI_SPEC = {
     },
     "/api/server.v1.AgreementService/ListOutstandingLegalDocuments": {
       "post": {
-        "description": "The current documents a user has not accepted yet.",
+        "description": "The current documents the caller has not accepted yet.",
         "operationId": "server.v1.AgreementService.ListOutstandingLegalDocuments",
         "parameters": [
           {
@@ -5267,7 +5247,7 @@ window.OPENAPI_SPEC = {
   },
   "tags": [
     {
-      "description": "Users' acceptance of the legal documents, served by the remote server.\n\n TEMP: each request names its user until the server maps a caller's access token to a user.\n Then the user is the authenticated caller and the user_id fields are removed.",
+      "description": "Users' acceptance of the legal documents, served by the remote server. The user is always the\n authenticated caller, never named in a request.",
       "name": "server.v1.AgreementService"
     },
     {

@@ -2,6 +2,7 @@ import type { SignInStatus } from '@armada/ui-kit';
 import { useRef, useState } from 'react';
 
 import { signIn } from '../ipc/session';
+import { announceSessionChanged } from './session-events';
 
 export interface SignInState {
   status: SignInStatus;
@@ -28,6 +29,7 @@ export function useSignIn(onSignedIn: () => void) {
       .then(() => {
         if (current !== attempt.current) return;
         setState({ status: 'idle' });
+        announceSessionChanged();
         onSignedIn();
       })
       .catch((error: unknown) => {

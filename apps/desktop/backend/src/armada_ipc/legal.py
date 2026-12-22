@@ -46,8 +46,8 @@ class LegalIpc(IpcModule):
 
     @proto_call(AcceptAgreementRequest)
     def accept_agreement(self, request: AcceptAgreementRequest) -> AcceptAgreementResponse:
-        """request.user_id is ignored: the agreement is always for this app's own user. Raises
-        InvalidValue for an unknown kind or a date that is not YYYY-MM-DD."""
+        """Accepts for the signed-in user. Raises InvalidValue for an unknown kind or a date that
+        is not YYYY-MM-DD."""
         version = LegalDocumentMessage(kind=request.kind, effective_date=request.effective_date)
         try:
             document = self._mapper.legal_document_from_proto(version)
