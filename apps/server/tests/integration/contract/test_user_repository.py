@@ -2,14 +2,17 @@
 factory to ADAPTERS. A factory is given the test's request, so one that needs a database can ask
 for the empty_database fixture."""
 
+import asyncio
 import base64
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
-from core_domain.auth import User, UserRole, UserStatus
-from core_domain.ddd import AlreadyExists, EntityNotFound, InvalidPageToken
+import sqlalchemy as sa
+from core_domain.auth import User, UserRole, UserStatus, require_an_admin_remains
+from core_domain.ddd import AlreadyExists, EntityNotFound, InvalidPageToken, RuleViolation
 from core_domain.ids import UserId
 
 from api.domains.auth.repository import UserRepository
@@ -187,3 +190,73 @@ async def test_a_user_can_be_saved_again_with_its_own_email(repository: UserRepo
     await repository.save(original)
 
     assert vars(await repository.get(original.id)) == vars(original)
+
+
+async def test_a_refused_checked_save_stores_nothing(repository: UserRepository) -> None:
+    original = user()
+    await repository.save(original)
+    changed = await repository.get(original.id)
+    changed.first_name = "Changed"
+
+    def refuse(other_active_admins: int) -> None:
+        raise RuleViolation("refused")
+
+    with pytest.raises(RuleViolation):
+        await repository.save_checking_admins(changed, refuse)
+
+    assert vars(await repository.get(original.id)) == vars(original)
+
+
+def admin(minutes: int) -> User:
+    return replace(
+        user(minutes),
+        role=UserRole.ADMIN,
+        status=UserStatus.ACTIVE,
+        expires_at=None,
+        deleted_at=None,
+    )
+
+
+async def _until_queries_wait_on_locks(database: PostgresDatabase, count: int) -> None:
+    async def waiting() -> int:
+        async with database.engine().connect() as connection:
+            result = await connection.execute(
+                sa.text(
+                    "SELECT count(*) FROM pg_stat_activity"
+                    " WHERE wait_event_type = 'Lock' AND datname = current_database()"
+                )
+            )
+            return result.scalar_one()
+
+    async with asyncio.timeout(10):
+        while await waiting() < count:
+            await asyncio.sleep(0.05)
+
+
+async def test_concurrent_checked_saves_see_each_others_result(
+    empty_database: PostgresDatabase,
+) -> None:
+    """Two admins demote each other at the same moment. Postgres only. The test holds the admin
+    rows until both saves wait on them, so they are certain to overlap; without the adapter's lock
+    neither would wait, and both counts would see the other admin still active."""
+    repository = SqlUserRepository(empty_database)
+    admins = [admin(0), admin(1)]
+    for each in admins:
+        await repository.save(each)
+
+    async def demote(each: User) -> None:
+        each.change_role(UserRole.STAFF, None, START)
+        await repository.save_checking_admins(
+            each, lambda others: require_an_admin_remains(True, each, others)
+        )
+
+    async with empty_database.engine().connect() as holder:
+        await holder.execute(sa.text("SELECT id FROM users FOR UPDATE"))
+        saves = asyncio.gather(*(demote(each) for each in admins), return_exceptions=True)
+        await _until_queries_wait_on_locks(empty_database, 2)
+        await holder.rollback()
+    results = await saves
+
+    assert results.count(None) == 1
+    assert sum(isinstance(result, RuleViolation) for result in results) == 1
+    assert await repository.other_active_admins(UserId.new()) == 1

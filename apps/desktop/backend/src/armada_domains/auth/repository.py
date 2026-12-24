@@ -1,6 +1,7 @@
 from abc import abstractmethod
+from datetime import datetime
 
-from core_domain.auth import Session, User
+from core_domain.auth import Session, User, UserRole
 from core_domain.ddd import AbstractReadRepository, Page
 from core_domain.ids import SessionId, UserId
 
@@ -23,8 +24,16 @@ class SessionRepository(AbstractReadRepository[SessionId, Session]):
 
 
 class UserRepository(AbstractReadRepository[UserId, User]):
-    """The people who can sign in, as the application server reports them. The desktop only reads
-    them. Implementations live in armada_infrastructure."""
+    """The people who can sign in, as the application server reports them. The desktop never
+    saves one: it asks the server for a change and gets the changed user back. Implementations
+    live in armada_infrastructure."""
 
     @abstractmethod
     def page(self, page_size: int, page_token: str) -> Page[User]: ...
+
+    @abstractmethod
+    def request_change_role(
+        self, user_id: UserId, role: UserRole, expires_at: datetime | None
+    ) -> User:
+        """Raises RuleViolation when the server refuses the change, PermissionDenied when the
+        operator may not make it."""

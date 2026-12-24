@@ -1,4 +1,5 @@
 from abc import abstractmethod
+from collections.abc import Callable
 
 from core_domain.auth import User
 from core_domain.ddd import AbstractAsyncRepository, Page
@@ -18,3 +19,14 @@ class UserRepository(AbstractAsyncRepository[UserId, User]):
     @abstractmethod
     async def user_by_identity_provider_ref(self, identity_provider_ref: str) -> User | None:
         """The user the identity provider knows by this subject, or None if there is none."""
+
+    @abstractmethod
+    async def other_active_admins(self, user_id: UserId) -> int:
+        """How many active admins there are besides this user."""
+
+    @abstractmethod
+    async def save_checking_admins(self, entity: User, check: Callable[[int], None]) -> None:
+        """Saves as save does, first calling check with other_active_admins for this user, counted
+        in the same transaction with every active admin held until it ends. Concurrent saves that
+        each take away an admin therefore see each other's result. If check raises, nothing is
+        saved."""

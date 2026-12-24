@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package auth.v1;
 
+import "auth/v1/user.proto";
 import "id/v1/session_id.proto";
 
 // A person's sign-in at the identity provider, as a client knows it. Display state only: the
@@ -15,4 +16,7 @@ message Session {
   string first_name = 3;
   // Family name. May be empty.
   string last_name = 4;
+  // The roles the access token granted at sign-in. A hint for what to show; the server checks
+  // every call.
+  repeated UserRole roles = 5;
 }

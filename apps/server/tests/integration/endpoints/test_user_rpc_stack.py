@@ -9,6 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from api.common.consts import API_PREFIX
+from api.infrastructure.dev_data import STUB_ADMIN_ID
 from tests.rpc import Json, post
 
 _USERS = f"{API_PREFIX}/server.v1.UserService"
@@ -208,6 +209,33 @@ def test_extending_a_guests_expiry_keeps_their_keycloak_role(
 
     assert body["user"]["expiresAt"] == "2099-06-01T00:00:00Z"
     assert "guest" in keycloak_users.realm_roles(account["id"])
+
+
+# The seed's admin is its only active admin.
+_SEEDED_ADMIN: Json = {"value": str(STUB_ADMIN_ID.value)}
+
+
+def test_demoting_the_last_active_admin_is_refused(app_client: TestClient) -> None:
+    body = _change_role(app_client, _SEEDED_ADMIN, "makeStaff", 400)
+    fetched = post(app_client, f"{_USERS}/GetUser", {"userId": _SEEDED_ADMIN})["user"]
+
+    assert body["code"] == "failed_precondition"
+    assert "last active admin" in body["message"]
+    assert fetched["role"] == "USER_ROLE_ADMIN"
+
+
+def test_suspending_the_last_active_admin_is_refused(app_client: TestClient) -> None:
+    body = post(
+        app_client,
+        f"{_USERS}/TransitionUserStatus",
+        {"userId": _SEEDED_ADMIN, "suspend": {}},
+        400,
+    )
+    fetched = post(app_client, f"{_USERS}/GetUser", {"userId": _SEEDED_ADMIN})["user"]
+
+    assert body["code"] == "failed_precondition"
+    assert "last active admin" in body["message"]
+    assert fetched["status"] == "USER_STATUS_ACTIVE"
 
 
 def _update(client: TestClient, user_id: Json, fields: Json, expect: int = 200) -> Json:

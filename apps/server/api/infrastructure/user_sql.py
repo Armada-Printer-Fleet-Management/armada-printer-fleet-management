@@ -1,5 +1,7 @@
+from collections.abc import Callable
+
 import sqlalchemy as sa
-from core_domain.auth import User
+from core_domain.auth import User, UserRole, UserStatus
 from core_domain.ddd import EntityNotFound, Page
 from core_domain.ids import UserId
 
@@ -31,6 +33,10 @@ _users = sa.Table(
     sa.Column("deleted_at", sa.DateTime(timezone=True), nullable=True),
     sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
     sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
+)
+_ACTIVE_ADMIN = sa.and_(
+    _users.c.role == USER_ROLE_IDS[UserRole.ADMIN],
+    _users.c.status == USER_STATUS_IDS[UserStatus.ACTIVE],
 )
 
 
@@ -89,6 +95,25 @@ class SqlUserRepository(SqlRepository, UserRepository):
 
     async def save(self, entity: User) -> None:
         await self._upsert(_users, _row(entity), unique=_UNIQUE)
+
+    async def other_active_admins(self, user_id: UserId) -> int:
+        async with self._transaction() as connection:
+            result = await connection.execute(
+                sa.select(sa.func.count())
+                .select_from(_users)
+                .where(_ACTIVE_ADMIN, _users.c.id != user_id.value)
+            )
+            return result.scalar_one()
+
+    async def save_checking_admins(self, entity: User, check: Callable[[int], None]) -> None:
+        async with self._transaction() as connection:
+            # Locked in one order, so concurrent saves queue rather than deadlock. A save that
+            # waited re-reads the rows it locks, so it sees an admin the first one took away.
+            result = await connection.execute(
+                sa.select(_users.c.id).where(_ACTIVE_ADMIN).order_by(_users.c.id).with_for_update()
+            )
+            check(sum(1 for admin_id in result.scalars() if admin_id != entity.id.value))
+            await self._upsert_on(connection, _users, _row(entity), unique=_UNIQUE)
 
     async def page(self, page_size: int, page_token: str) -> Page[User]:
         return await self._newest_first_page(_users, _user, page_size, page_token)

@@ -13,13 +13,15 @@ OPERATOR = Session.from_provider(
     "operator@example.edu",
     "An",
     "Operator",
+    frozenset(),
 )
-SIGNED_IN_JSON = {
+SIGNED_IN_JSON: dict[str, object] = {
     "session": {
         "id": {"value": str(OPERATOR.id)},
         "email": "operator@example.edu",
         "firstName": "An",
         "lastName": "Operator",
+        "roles": [],
     }
 }
 SIGNED_OUT_JSON: dict[str, object] = {}

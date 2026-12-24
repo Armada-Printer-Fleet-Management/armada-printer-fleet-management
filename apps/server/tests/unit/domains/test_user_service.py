@@ -322,6 +322,86 @@ async def test_a_failed_save_puts_the_accounts_role_back(
     assert directory.accounts[user.identity_provider_ref].role == "student"
 
 
+# Keeping an active admin
+
+# Each takes an active admin's admin access away.
+_ADMIN_REMOVALS: list[Callable[[UserService, UserId], Awaitable[User]]] = [
+    lambda service, user_id: service.change_role(user_id, UserRole.STAFF, None),
+    UserService.suspend,
+    UserService.delete,
+]
+_ADMIN_REMOVAL_IDS = ["demote", "suspend", "delete"]
+
+
+@pytest.fixture
+async def unseeded(directory: MemoryIdentityDirectory) -> AsyncIterator[UserService]:
+    """Over no seeded users, so the first admin it creates is the only one."""
+    async with IdentityDirectoryAccounts(lambda: directory) as accounts:
+        yield UserService(InMemoryUserRepository(), accounts, clock=lambda: NOW)
+
+
+@pytest.mark.parametrize("removal", _ADMIN_REMOVALS, ids=_ADMIN_REMOVAL_IDS)
+async def test_the_last_active_admin_cannot_lose_admin_access(
+    unseeded: UserService, removal: Callable[[UserService, UserId], Awaitable[User]]
+) -> None:
+    admin = await create(unseeded, role=UserRole.ADMIN)
+
+    with pytest.raises(RuleViolation, match="last active admin"):
+        await removal(unseeded, admin.id)
+
+    assert await unseeded.user(admin.id) == admin
+
+
+@pytest.mark.parametrize("removal", _ADMIN_REMOVALS, ids=_ADMIN_REMOVAL_IDS)
+async def test_refusing_the_last_admin_leaves_their_account_untouched(
+    unseeded: UserService,
+    directory: MemoryIdentityDirectory,
+    removal: Callable[[UserService, UserId], Awaitable[User]],
+) -> None:
+    admin = await create(unseeded, role=UserRole.ADMIN)
+
+    with pytest.raises(RuleViolation):
+        await removal(unseeded, admin.id)
+
+    assert directory.accounts[admin.identity_provider_ref].role == "admin"
+    assert directory.disabled == set()
+    assert directory.sessions_ended == set()
+
+
+class _OtherAdminDemotedBeforeSave(InMemoryUserRepository):
+    """Demotes another admin just before a checked save, as a change saved at the same moment
+    would, so the early count still sees two admins and the save sees one."""
+
+    other_admin: UserId | None = None
+
+    async def save_checking_admins(self, entity: User, check: Callable[[int], None]) -> None:
+        if self.other_admin is not None:
+            other = await self.get(self.other_admin)
+            other.change_role(UserRole.STAFF, None, NOW)
+            await self.save(other)
+        await super().save_checking_admins(entity, check)
+
+
+@pytest.mark.parametrize("removal", _ADMIN_REMOVALS, ids=_ADMIN_REMOVAL_IDS)
+async def test_a_refusal_at_save_puts_the_account_back(
+    directory: MemoryIdentityDirectory,
+    removal: Callable[[UserService, UserId], Awaitable[User]],
+) -> None:
+    repository = _OtherAdminDemotedBeforeSave()
+    async with IdentityDirectoryAccounts(lambda: directory) as accounts:
+        service = UserService(repository, accounts, clock=lambda: NOW)
+        admin = await create(service, email="first@example.com", role=UserRole.ADMIN)
+        other = await create(service, email="second@example.com", role=UserRole.ADMIN)
+        repository.other_admin = other.id
+
+        with pytest.raises(RuleViolation, match="last active admin"):
+            await removal(service, admin.id)
+
+        assert await service.user(admin.id) == admin
+    assert directory.accounts[admin.identity_provider_ref].role == "admin"
+    assert admin.identity_provider_ref not in directory.disabled
+
+
 # Updating a user's details
 
 

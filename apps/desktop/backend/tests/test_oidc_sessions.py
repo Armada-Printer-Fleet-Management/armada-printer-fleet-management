@@ -13,6 +13,7 @@ from urllib.request import urlopen
 import pytest
 import requests
 from authlib.common.errors import AuthlibBaseError
+from core_domain.auth import Session, UserRole
 
 from armada_domains.auth.errors import SignInFailed, SignInRequired
 from armada_infrastructure.identity_provider.oidc_sessions import (
@@ -23,15 +24,22 @@ from armada_infrastructure.identity_provider.oidc_sessions import (
 MODULE = "armada_infrastructure.identity_provider.oidc_sessions"
 ISSUER = "https://idp.example/realms/armada"
 CLIENT_ID = "armada-desktop"
+ROLES_CLAIM = "realm_access.roles"
 SETTINGS = Path("settings.yaml")
-# An unsigned ID token: the adapter reads its claims without checking a signature.
-ID_TOKEN = (
-    ".".join(
-        base64.urlsafe_b64encode(json.dumps(part).encode()).decode().rstrip("=")
-        for part in ({"alg": "none"}, {"sid": "provider-session-1"})
+
+
+def unsigned_jwt(claims: dict[str, object]) -> str:
+    """The adapter reads a token's claims without checking a signature."""
+    return (
+        ".".join(
+            base64.urlsafe_b64encode(json.dumps(part).encode()).decode().rstrip("=")
+            for part in ({"alg": "none"}, claims)
+        )
+        + "."
     )
-    + "."
-)
+
+
+ID_TOKEN = unsigned_jwt({"sid": "provider-session-1"})
 METADATA = {
     "authorization_endpoint": f"{ISSUER}/auth",
     "token_endpoint": f"{ISSUER}/token",
@@ -78,7 +86,7 @@ def browser(query: str) -> Callable[[str], None]:
 
 
 def sessions(open_browser: Callable[[str], None], timeout_s: float = 5.0) -> OidcSessions:
-    return OidcSessions(ISSUER, CLIENT_ID, SETTINGS, open_browser, timeout_s)
+    return OidcSessions(ISSUER, CLIENT_ID, ROLES_CLAIM, SETTINGS, open_browser, timeout_s)
 
 
 @pytest.fixture
@@ -88,11 +96,62 @@ def signed_in(client: MagicMock) -> OidcSessions:
     return signed
 
 
+def sign_in_with(client: MagicMock, access_token: str, roles_claim: str = ROLES_CLAIM) -> Session:
+    client.fetch_token.return_value = {"id_token": ID_TOKEN, "access_token": access_token}
+    signing_in = OidcSessions(
+        ISSUER, CLIENT_ID, roles_claim, SETTINGS, browser("code=code-1&state=state-1"), 5.0
+    )
+    return signing_in.sign_in()
+
+
+# Roles, from the access token
+
+
+def test_the_session_holds_the_roles_at_the_claim_path(client: MagicMock) -> None:
+    token = unsigned_jwt({"realm_access": {"roles": ["admin", "staff"]}})
+
+    assert sign_in_with(client, token).roles == {UserRole.ADMIN, UserRole.STAFF}
+
+
+def test_names_that_are_not_roles_are_ignored_and_case_does_not_matter(
+    client: MagicMock,
+) -> None:
+    roles = ["Admin", "offline_access", "default-roles-armada"]
+    token = unsigned_jwt({"realm_access": {"roles": roles}})
+
+    assert sign_in_with(client, token).roles == {UserRole.ADMIN}
+
+
+@pytest.mark.parametrize(
+    "access_token",
+    [
+        unsigned_jwt({}),
+        unsigned_jwt({"realm_access": {"roles": "admin"}}),
+        unsigned_jwt({"realm_access": ["admin"]}),
+        "not-a-jwt",
+    ],
+    ids=["no claim", "not a list", "path through a list", "not a jwt"],
+)
+def test_a_missing_or_malformed_roles_claim_signs_in_with_no_roles(
+    client: MagicMock, access_token: str
+) -> None:
+    session = sign_in_with(client, access_token)
+
+    assert session.roles == frozenset()
+    assert session.email == "operator@example.edu"
+
+
+def test_a_configured_claim_path_is_read_instead(client: MagicMock) -> None:
+    token = unsigned_jwt({"groups": ["staff"], "realm_access": {"roles": ["admin"]}})
+
+    assert sign_in_with(client, token, roles_claim="groups").roles == {UserRole.STAFF}
+
+
 # Sign-in refusals
 
 
 def test_sign_in_without_an_issuer_says_which_file_to_set() -> None:
-    unconfigured = OidcSessions("", CLIENT_ID, SETTINGS)
+    unconfigured = OidcSessions("", CLIENT_ID, ROLES_CLAIM, SETTINGS)
 
     with pytest.raises(SignInNotConfigured, match="settings.yaml"):
         unconfigured.sign_in()

@@ -4,14 +4,19 @@ import { create } from '@bufbuild/protobuf';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { CurrentSessionSchema } from '../gen/desktop/v1/current_session_pb';
-import { signIn } from '../ipc/session';
+import { session, signIn } from '../ipc/session';
+import { SessionProvider } from '../lib/session-context';
 import { routePaths } from '../routes';
 import { LoginPage } from './LoginPage';
 
-vi.mock('../ipc/session', () => ({ signIn: vi.fn() }));
+vi.mock('../ipc/session', () => ({ session: vi.fn(), signIn: vi.fn() }));
+
+beforeEach(() => {
+  vi.mocked(session).mockResolvedValue(create(CurrentSessionSchema, {}));
+});
 
 afterEach(cleanup);
 
@@ -26,6 +31,7 @@ function renderLogin() {
         />
       </Routes>
     </MemoryRouter>,
+    { wrapper: SessionProvider },
   );
 }
 
