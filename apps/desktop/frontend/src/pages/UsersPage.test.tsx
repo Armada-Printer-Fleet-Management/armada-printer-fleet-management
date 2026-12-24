@@ -7,23 +7,76 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
-import { requestFailureMessage } from '@armada/ui-kit';
+import { ToastProvider, requestFailureMessage } from '@armada/ui-kit';
 import { UserRole, UserSchema, UserStatus } from '../gen/auth/v1/user_pb';
-import { ListUsersResponseSchema } from '../gen/server/v1/user_service_pb';
-import { listUsers } from '../ipc/user';
+import { CurrentSessionSchema } from '../gen/desktop/v1/current_session_pb';
+import {
+  ListUsersResponseSchema,
+  TransitionUserRoleResponseSchema,
+} from '../gen/server/v1/user_service_pb';
+import {
+  openRoleMenu,
+  stubPopovers,
+  unstubPopovers,
+} from '../components/role-menu-testing';
+import { session, signOut } from '../ipc/session';
+import { listUsers, transitionUserRole } from '../ipc/user';
+import { SessionProvider } from '../lib/session-context';
 import { UsersPage } from './UsersPage';
 
-vi.mock('../ipc/user', () => ({ listUsers: vi.fn() }));
+vi.mock('../ipc/user', () => ({
+  listUsers: vi.fn(),
+  transitionUserRole: vi.fn(),
+}));
+vi.mock('../ipc/session', () => ({ session: vi.fn(), signOut: vi.fn() }));
+
+beforeAll(stubPopovers);
+afterAll(unstubPopovers);
+
+// Nobody is signed in unless a test says so, which leaves the page read-only.
+beforeEach(() => {
+  vi.mocked(session).mockResolvedValue(create(CurrentSessionSchema, {}));
+});
 
 afterEach(() => {
   cleanup();
   vi.mocked(listUsers).mockReset();
+  vi.mocked(transitionUserRole).mockReset();
+  vi.mocked(session).mockReset();
+  vi.mocked(signOut).mockReset();
 });
+
+function renderPage() {
+  render(
+    <ToastProvider>
+      <SessionProvider>
+        <UsersPage />
+      </SessionProvider>
+    </ToastProvider>,
+  );
+}
+
+function signedInAs(roles: UserRole[], email = 'me@example.edu') {
+  vi.mocked(session).mockResolvedValue(
+    create(CurrentSessionSchema, {
+      session: { email, firstName: 'Me', lastName: 'Admin', roles },
+    }),
+  );
+}
 
 function user(init: MessageInitShape<typeof UserSchema>) {
   return create(UserSchema, {
@@ -50,7 +103,7 @@ function failure(name: string): Error {
 
 it('says so when there are no users', async () => {
   vi.mocked(listUsers).mockResolvedValue(page([]));
-  render(<UsersPage />);
+  renderPage();
 
   expect(await screen.findByText('No users yet.')).toBeTruthy();
   expect(screen.queryByRole('table')).toBeNull();
@@ -60,7 +113,7 @@ it('explains an unreachable server and loads on retry', async () => {
   vi.mocked(listUsers)
     .mockRejectedValueOnce(failure('Unavailable'))
     .mockResolvedValueOnce(page([user({ email: 'back@example.edu' })]));
-  render(<UsersPage />);
+  renderPage();
 
   const alert = await screen.findByRole('alert');
   expect(alert.textContent).toContain(requestFailureMessage('unreachable'));
@@ -86,7 +139,7 @@ it('shows readable labels, a badge for every status, and never-signed-in users',
       user({ email: 'deleted@example.edu', status: UserStatus.DELETED }),
     ]),
   );
-  render(<UsersPage />);
+  renderPage();
 
   const active = (await screen.findByText('active@example.edu')).closest('tr');
   const suspended = screen.getByText('suspended@example.edu').closest('tr');
@@ -118,7 +171,7 @@ it('shows the day of the last sign-in without a time', async () => {
       }),
     ]),
   );
-  render(<UsersPage />);
+  renderPage();
 
   const row = (await screen.findByText('a@example.edu')).closest('tr');
   const shown = row?.lastElementChild?.textContent;
@@ -135,7 +188,7 @@ it('shows the day of the last sign-in without a time', async () => {
 
 it('names the status column Account Status', async () => {
   vi.mocked(listUsers).mockResolvedValue(page([user({ email: 'a@b.edu' })]));
-  render(<UsersPage />);
+  renderPage();
 
   expect(
     await screen.findByRole('columnheader', { name: 'Account Status' }),
@@ -157,7 +210,7 @@ function pending() {
 it('shows a table skeleton while the first page loads', async () => {
   const first = pending();
   vi.mocked(listUsers).mockReturnValueOnce(first.promise);
-  render(<UsersPage />);
+  renderPage();
 
   expect(screen.getByRole('status').textContent).toContain('Loading users');
   expect(screen.queryByRole('table')).toBeNull();
@@ -174,7 +227,7 @@ it('shows the skeleton again while a retry loads', async () => {
   vi.mocked(listUsers)
     .mockRejectedValueOnce(failure('Unavailable'))
     .mockReturnValueOnce(retry.promise);
-  render(<UsersPage />);
+  renderPage();
   await userEvent.click(
     within(await screen.findByRole('alert')).getByRole('button', {
       name: 'Retry',
@@ -202,7 +255,7 @@ function nextButton() {
 
 it('moves between loaded pages without asking the server again', async () => {
   vi.mocked(listUsers).mockResolvedValueOnce(page(users(50)));
-  render(<UsersPage />);
+  renderPage();
   await screen.findByText('u1@example.edu');
 
   await userEvent.click(nextButton());
@@ -219,7 +272,7 @@ it('fetches the next server page once when a table page goes past what is loaded
   vi.mocked(listUsers)
     .mockResolvedValueOnce(page(users(10), 'p2'))
     .mockReturnValueOnce(next.promise);
-  render(<UsersPage />);
+  renderPage();
   await screen.findByText('u1@example.edu');
 
   await userEvent.click(nextButton());
@@ -245,7 +298,7 @@ it('fetches server pages until a large table page is full', async () => {
     .mockResolvedValueOnce(page(users(30), 'p2'))
     .mockResolvedValueOnce(page(users(30, 31), 'p3'))
     .mockResolvedValueOnce(page(users(50, 61)));
-  render(<UsersPage />);
+  renderPage();
   await screen.findByText('u1@example.edu');
 
   await userEvent.selectOptions(screen.getByLabelText('Rows per page'), '100');
@@ -256,7 +309,7 @@ it('fetches server pages until a large table page is full', async () => {
 
 it('keeps the first row on screen when the page size changes', async () => {
   vi.mocked(listUsers).mockResolvedValueOnce(page(users(50)));
-  render(<UsersPage />);
+  renderPage();
   await screen.findByText('u1@example.edu');
   await userEvent.click(nextButton());
   await userEvent.click(nextButton());
@@ -272,7 +325,7 @@ it('stays put and stops offering Next when the server has nothing more', async (
   vi.mocked(listUsers)
     .mockResolvedValueOnce(page(users(10), 'p2'))
     .mockResolvedValueOnce(page([]));
-  render(<UsersPage />);
+  renderPage();
   await screen.findByText('u1@example.edu');
 
   await userEvent.click(nextButton());
@@ -287,7 +340,7 @@ it('keeps the current rows when a page fails to load, and retries that move', as
     .mockResolvedValueOnce(page(users(10), 'p2'))
     .mockRejectedValueOnce(failure('Unavailable'))
     .mockResolvedValueOnce(page(users(10, 11)));
-  render(<UsersPage />);
+  renderPage();
   await screen.findByText('u1@example.edu');
 
   await userEvent.click(nextButton());
@@ -307,7 +360,7 @@ it('clears the failure once the operator moves to a loaded page', async () => {
   vi.mocked(listUsers)
     .mockResolvedValueOnce(page(users(20), 'p2'))
     .mockRejectedValueOnce(failure('Unavailable'));
-  render(<UsersPage />);
+  renderPage();
   await screen.findByText('u1@example.edu');
   await userEvent.click(nextButton());
   await userEvent.click(nextButton());
@@ -342,7 +395,7 @@ function widenNameColumn() {
 
 it('keeps the column widths when moving to the next page', async () => {
   vi.mocked(listUsers).mockResolvedValueOnce(page(users(20)));
-  render(<UsersPage />);
+  renderPage();
   await screen.findByText('u1@example.edu');
   const resized = widenNameColumn();
 
@@ -357,7 +410,7 @@ it('keeps the column widths while a page loads and once it arrives', async () =>
   vi.mocked(listUsers)
     .mockResolvedValueOnce(page(users(10), 'p2'))
     .mockReturnValueOnce(next.promise);
-  render(<UsersPage />);
+  renderPage();
   await screen.findByText('u1@example.edu');
   const resized = widenNameColumn();
 
@@ -368,4 +421,259 @@ it('keeps the column widths while a page loads and once it arrives', async () =>
   next.resolve(page(users(10, 11)));
   expect(await screen.findByText('u11@example.edu')).toBeTruthy();
   expect(columnWidths()).toEqual(resized);
+});
+
+// Changing a role
+
+// The role menu is a popover, which jsdom keeps display: none, so queries include hidden elements.
+const hidden = { hidden: true };
+
+function roleButtons() {
+  return screen.queryAllByRole('button', { name: /: change role for / });
+}
+
+it('makes each role badge a button that opens the role menu for admins', async () => {
+  signedInAs([UserRole.ADMIN, UserRole.STAFF]);
+  vi.mocked(listUsers).mockResolvedValue(
+    page([user({ email: 'a@example.edu', firstName: 'Ana', lastName: 'Lee' })]),
+  );
+  renderPage();
+
+  const badge = await screen.findByRole('button', {
+    name: 'Staff: change role for Ana Lee',
+  });
+  openRoleMenu(badge);
+
+  expect(screen.getByText('Change role for Ana Lee')).toBeTruthy();
+  expect(
+    screen.getByRole('radio', { name: 'Staff (current)', ...hidden }),
+  ).toBeTruthy();
+});
+
+it('shows staff a plain role badge', async () => {
+  signedInAs([UserRole.STAFF]);
+  vi.mocked(listUsers).mockResolvedValue(page(users(3)));
+  renderPage();
+  await screen.findByText('u1@example.edu');
+
+  expect(vi.mocked(session)).toHaveBeenCalled();
+  expect(within(rowOf('u1@example.edu')).getByText('Staff')).toBeTruthy();
+  expect(roleButtons()).toHaveLength(0);
+});
+
+it.each([
+  ['nobody is signed in', () => undefined],
+  [
+    'the session cannot be read',
+    () => vi.mocked(session).mockRejectedValue(failure('Unavailable')),
+  ],
+])('shows a plain role badge when %s', async (_, arrange) => {
+  arrange();
+  vi.mocked(listUsers).mockResolvedValue(page(users(3)));
+  renderPage();
+  await screen.findByText('u1@example.edu');
+
+  expect(within(rowOf('u1@example.edu')).getByText('Staff')).toBeTruthy();
+  expect(roleButtons()).toHaveLength(0);
+});
+
+const STUDENT = user({
+  id: { value: '0b6f1c1e-0000-4000-8000-000000000001' },
+  email: 'student@example.edu',
+  firstName: 'Sky',
+  lastName: 'Student',
+  role: UserRole.STUDENT,
+});
+const OTHER = user({
+  id: { value: '0b6f1c1e-0000-4000-8000-000000000002' },
+  email: 'other@example.edu',
+  role: UserRole.STUDENT,
+});
+
+function rowOf(email: string) {
+  const row = screen.getByText(email).closest('tr');
+  if (!row) throw new Error(`no row for ${email}`);
+  return row;
+}
+
+// An admin makes the student staff through the role menu, and the server agrees.
+async function makeStudentStaff() {
+  signedInAs([UserRole.ADMIN]);
+  vi.mocked(listUsers).mockResolvedValue(page([STUDENT, OTHER]));
+  vi.mocked(transitionUserRole).mockResolvedValue(
+    create(TransitionUserRoleResponseSchema, {
+      user: { ...STUDENT, role: UserRole.STAFF },
+    }),
+  );
+  renderPage();
+  openRoleMenu(
+    await screen.findByRole('button', {
+      name: 'Student: change role for Sky Student',
+    }),
+  );
+  await userEvent.click(
+    screen.getByRole('radio', { name: 'Staff', ...hidden }),
+  );
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Save role', ...hidden }),
+  );
+}
+
+it('shows the new role on that row only', async () => {
+  await makeStudentStaff();
+
+  expect(
+    await within(rowOf('student@example.edu')).findByText('Staff'),
+  ).toBeTruthy();
+  expect(within(rowOf('other@example.edu')).getByText('Student')).toBeTruthy();
+});
+
+it('closes the role menu once the role is changed', async () => {
+  await makeStudentStaff();
+
+  await within(rowOf('student@example.edu')).findByText('Staff');
+  expect(screen.queryByText('Change role for Sky Student')).toBeNull();
+});
+
+it('does not reload the users after a change', async () => {
+  await makeStudentStaff();
+
+  await within(rowOf('student@example.edu')).findByText('Staff');
+  expect(vi.mocked(listUsers)).toHaveBeenCalledOnce();
+});
+
+it('warns only on the signed-in admin’s own account, whatever its case', async () => {
+  signedInAs([UserRole.ADMIN], 'Me@Example.edu');
+  vi.mocked(listUsers).mockResolvedValue(
+    page([
+      user({ email: 'me@example.edu', firstName: 'Me', lastName: 'Admin' }),
+      STUDENT,
+    ]),
+  );
+  renderPage();
+  const warning = /This is your own account/;
+
+  openRoleMenu(
+    await screen.findByRole('button', {
+      name: 'Staff: change role for Me Admin',
+    }),
+  );
+  expect(screen.getByText(warning)).toBeTruthy();
+
+  openRoleMenu(
+    screen.getByRole('button', {
+      name: 'Student: change role for Sky Student',
+    }),
+  );
+  expect(screen.getAllByText(warning)).toHaveLength(1);
+  expect(
+    within(
+      screen.getByText('Change role for Sky Student').closest('form') ??
+        document.body,
+    ).queryByText(warning),
+  ).toBeNull();
+});
+
+it('confirms the new role in a message', async () => {
+  await makeStudentStaff();
+
+  expect(await screen.findByText('Sky Student is now Staff.')).toBeTruthy();
+});
+
+function daysFromNow(days: number): Date {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  return date;
+}
+
+function dateInputValue(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+it('names the new last day when only a guest’s end date changes', async () => {
+  const guest = user({
+    id: { value: '0b6f1c1e-0000-4000-8000-000000000003' },
+    email: 'guest@example.edu',
+    firstName: 'Gale',
+    lastName: 'Guest',
+    role: UserRole.GUEST,
+    expiresAt: timestampFromDate(daysFromNow(10)),
+  });
+  const newLastDay = daysFromNow(20);
+  signedInAs([UserRole.ADMIN]);
+  vi.mocked(listUsers).mockResolvedValue(page([guest]));
+  vi.mocked(transitionUserRole).mockResolvedValue(
+    create(TransitionUserRoleResponseSchema, {
+      user: { ...guest, expiresAt: timestampFromDate(newLastDay) },
+    }),
+  );
+  renderPage();
+  openRoleMenu(
+    await screen.findByRole('button', {
+      name: 'Guest: change role for Gale Guest',
+    }),
+  );
+
+  fireEvent.change(screen.getByLabelText('Access ends'), {
+    target: { value: dateInputValue(newLastDay) },
+  });
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Save role', ...hidden }),
+  );
+
+  const day = newLastDay.toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+  expect(
+    await screen.findByText(`Gale Guest is now a guest until ${day}.`),
+  ).toBeTruthy();
+});
+
+it('signs you out at once after you change your own role', async () => {
+  const me = user({
+    id: { value: '0b6f1c1e-0000-4000-8000-000000000004' },
+    email: 'me@example.edu',
+    firstName: 'Me',
+    lastName: 'Admin',
+    role: UserRole.ADMIN,
+  });
+  signedInAs([UserRole.ADMIN], 'me@example.edu');
+  vi.mocked(signOut).mockResolvedValue(create(CurrentSessionSchema, {}));
+  vi.mocked(listUsers).mockResolvedValue(page([me, STUDENT]));
+  vi.mocked(transitionUserRole).mockResolvedValue(
+    create(TransitionUserRoleResponseSchema, {
+      user: { ...me, role: UserRole.STAFF },
+    }),
+  );
+  renderPage();
+  openRoleMenu(
+    await screen.findByRole('button', {
+      name: 'Admin: change role for Me Admin',
+    }),
+  );
+
+  await userEvent.click(
+    screen.getByRole('radio', { name: 'Staff', ...hidden }),
+  );
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Save role', ...hidden }),
+  );
+
+  expect(
+    await screen.findByText(
+      'Your role is now Staff. Sign in again to continue.',
+    ),
+  ).toBeTruthy();
+  expect(signOut).toHaveBeenCalledOnce();
+  await waitFor(() =>
+    expect(
+      screen.queryByRole('button', {
+        name: 'Student: change role for Sky Student',
+      }),
+    ).toBeNull(),
+  );
 });

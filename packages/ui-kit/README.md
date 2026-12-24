@@ -69,6 +69,40 @@ function Example() {
 }
 ```
 
+For a small panel that opens under a button and closes on a click elsewhere or Escape, use
+`Popover`. Close it from code through the content's ref:
+
+```tsx
+import { useRef } from 'react';
+import { Badge, Button, Popover, PopoverContent, PopoverTrigger } from '@armada/ui-kit';
+
+function Example() {
+  const panel = useRef<HTMLDivElement>(null);
+  return (
+    <Popover onOpenChange={(open) => console.log(open)}>
+      <PopoverTrigger indicator aria-label="Admin: change role">
+        <Badge>Admin</Badge>
+      </PopoverTrigger>
+      <PopoverContent ref={panel} className="w-72">
+        <Button onClick={() => panel.current?.hidePopover()}>Done</Button>
+      </PopoverContent>
+    </Popover>
+  );
+}
+```
+
+To confirm an action briefly, wrap the app in `ToastProvider` once and send a message from any
+component. It shows in the bottom-right corner and goes away by itself:
+
+```tsx
+import { BadgeTone, Button, useToast } from '@armada/ui-kit';
+
+function SaveButton() {
+  const { toast } = useToast();
+  return <Button onClick={() => toast('Saved.', { tone: BadgeTone.SUCCESS })}>Save</Button>;
+}
+```
+
 For a table whose columns keep their width from page to page, and can be resized, describe them once
 and give the same object to the table and its skeleton. Hold it in the component that outlives both:
 

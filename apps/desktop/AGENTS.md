@@ -122,9 +122,10 @@ Picture: `docs/desktop.html#ipc`.
   rather than failing at startup: each `application_server/` adapter builds its Connect client on
   first use. `DEV_SERVER_URL` must match `infra/dev/compose.yaml`; `tests/test_settings.py` checks
   it.
-- **Sign-in settings live in the same file:** `auth_issuer` and `auth_client_id`. A key missing
-  from an older file takes its default, so existing files keep working. `DEV_AUTH_ISSUER` must
-  equal the dev server's `AUTH_ISSUER` in `infra/dev/compose.yaml`, not Keycloak's own port:
+- **Sign-in settings live in the same file:** `auth_issuer`, `auth_client_id` and
+  `auth_roles_claim`, the dotted path to the roles in the access token, defaulting to the server's
+  own `realm_access.roles`. A key missing from an older file takes its default, so existing files
+  keep working. `DEV_AUTH_ISSUER` must equal the dev server's `AUTH_ISSUER` in `infra/dev/compose.yaml`, not Keycloak's own port:
   Keycloak names the issuer after the address it was reached on, and the server rejects any other.
   The client is `armada-desktop` in `infra/deploy/armada-realm.json`: public, PKCE, redirect
   `http://127.0.0.1/*` on any port, and the `armada-server` audience mapper.
@@ -132,7 +133,17 @@ Picture: `docs/desktop.html#ipc`.
   `SessionRepository`, an `AbstractReadRepository` the desktop never saves through. Its
   `SessionId` is derived from the provider's `sid` claim by `Session.from_provider()`, because
   Keycloak's `sid` is not a UUID. A new session gets its ID only that way; `SessionMapper` just
-  carries an existing one across the wire.
+  carries an existing one across the wire. Its `roles` are read from the access token at sign-in
+  and decide only what the frontend shows, such as the Users page's role change for admins; the
+  server checks every call. A role change ends the user's sessions, so new roles arrive with the
+  next sign-in.
+- **The frontend reads the signed-in user only through `useSession()`** from
+  `frontend/src/lib/session-context.tsx`, whose `SessionProvider` wraps the app in `main.tsx`, so
+  every page agrees on who is signed in: sign-in and sign-out go through the hook, and a
+  `SignInRequired` makes the provider read the session again. The provider announces
+  `SESSION_CHANGED_EVENT` (`lib/session-events.ts`) after every sign-in and sign-out. The only other
+  module that imports `ipc/session` is `legal/AgreementGate.tsx`, which listens for that event and
+  must tell a failed read from signed out.
 - **Tokens never cross IPC.** `OidcSessions` keeps them in memory and hands the access token only
   to `ApplicationServerConnection`, whose `BearerToken` interceptor adds it to every Connect call.
   Every `application_server/` adapter passes `interceptors=self._server.interceptors` when it
@@ -141,7 +152,8 @@ Picture: `docs/desktop.html#ipc`.
 - **`SignInRequired` is the one error that means "ask the operator to sign in".** `OidcSessions`
   raises it once the provider refuses a renewal, until the next sign-in or sign-out, and
   `ApplicationServerClient` maps the server's `UNAUTHENTICATED` to it. The frontend matches it by
-  class name (`error.name`), so keep it one class with no subclasses. `waitForPywebviewIpc()`
+  class name (`error.name`), so keep it one class with no subclasses; the same holds for
+  `PermissionDenied`, which `ApplicationServerClient` raises for the server's `PERMISSION_DENIED`. `waitForPywebviewIpc()`
   returns the IPC root wrapped to announce it, which opens `SignInPrompt` (ui-kit's `SignInDialog`
   with the desktop's wording): reach the backend only
   through that root, never through `window.pywebview.api` directly.

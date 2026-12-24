@@ -20,7 +20,7 @@ class UserMapper(ProtoMapper[User, user_pb2.User]):
             email=entity.email,
             first_name=entity.first_name,
             last_name=entity.last_name,
-            role=_ROLE_PREFIX + entity.role.name,
+            role=self.role_to_proto(entity.role),
             status=_STATUS_PREFIX + entity.status.name,
             expires_at=entity.expires_at,
             last_login_at=entity.last_login_at,
@@ -44,6 +44,11 @@ class UserMapper(ProtoMapper[User, user_pb2.User]):
             last_login_at=_optional_time(message, "last_login_at"),
             deleted_at=_optional_time(message, "deleted_at"),
         )
+
+    @staticmethod
+    def role_to_proto(role: UserRole) -> str:
+        """The role's enum value name, which generated messages accept in place of its number."""
+        return _ROLE_PREFIX + role.name
 
     @staticmethod
     def role_from_proto(role: user_pb2.UserRole) -> UserRole:

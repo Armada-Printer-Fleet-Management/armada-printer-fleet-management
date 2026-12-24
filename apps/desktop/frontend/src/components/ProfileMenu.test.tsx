@@ -14,6 +14,7 @@ import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 
 import { CurrentSessionSchema } from '../gen/desktop/v1/current_session_pb';
 import { session, signOut } from '../ipc/session';
+import { SessionProvider } from '../lib/session-context';
 import { routePaths } from '../routes';
 import { ProfileMenu } from './ProfileMenu';
 
@@ -46,6 +47,7 @@ function renderMenu() {
         <Route path={routePaths.login.path} element={<p>login page</p>} />
       </Routes>
     </MemoryRouter>,
+    { wrapper: SessionProvider },
   );
 }
 

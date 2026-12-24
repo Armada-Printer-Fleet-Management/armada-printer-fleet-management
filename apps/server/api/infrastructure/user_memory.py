@@ -1,6 +1,6 @@
 # Keeps users in process memory, for tests that need a UserRepository without Postgres.
 # The server uses SqlUserRepository; both pass tests/integration/contract/test_user_repository.py.
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import replace
 
 from core_domain.auth import User
@@ -26,6 +26,19 @@ class InMemoryUserRepository(UserRepository):
             if user.identity_provider_ref == identity_provider_ref:
                 return replace(user)
         return None
+
+    async def other_active_admins(self, user_id: UserId) -> int:
+        return self._other_active_admins(user_id)
+
+    async def save_checking_admins(self, entity: User, check: Callable[[int], None]) -> None:
+        # save never suspends, so no other save can run between the count and the store.
+        check(self._other_active_admins(entity.id))
+        await self.save(entity)
+
+    def _other_active_admins(self, user_id: UserId) -> int:
+        return sum(
+            1 for user in self._users.values() if user.id != user_id and user.is_active_admin()
+        )
 
     async def save(self, entity: User) -> None:
         others = [user for user in self._users.values() if user.id != entity.id]

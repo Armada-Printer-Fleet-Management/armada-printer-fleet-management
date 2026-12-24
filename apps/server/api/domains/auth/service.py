@@ -1,8 +1,8 @@
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from datetime import datetime
 
-from core_domain.auth import User, UserRole
+from core_domain.auth import User, UserRole, require_an_admin_remains
 from core_domain.ddd import (
     Page,
     Service,
@@ -17,6 +17,8 @@ from api.domains.auth.accounts import IdentityAccounts
 from api.domains.auth.repository import UserRepository
 
 PAGE_SIZES = PageSizes(default=50, maximum=100)
+# Refuses the change being applied if it would leave no active admin.
+type AdminCheck = Callable[[], Awaitable[None]]
 
 
 class UserService(Service[UserRepository]):
@@ -60,15 +62,16 @@ class UserService(Service[UserRepository]):
         # The account and whether it could sign in before the change, once its access changed.
         restore: tuple[str, bool] | None = None
 
-        async def apply(user: User) -> None:
+        async def apply(user: User, an_admin_remains: AdminCheck) -> None:
             nonlocal restore
             could_sign_in = user.can_sign_in()
             rule(user, now)
+            await an_admin_remains()
             await self._set_access(user.identity_provider_ref, user.can_sign_in())
             restore = (user.identity_provider_ref, could_sign_in)
 
         try:
-            return await change_async(self._repository, user_id, apply)
+            return await self._change_keeping_an_admin(user_id, apply)
         except Exception:
             if restore is not None:
                 # The original error is the one to report; a failed restore is logged by the
@@ -117,17 +120,18 @@ class UserService(Service[UserRepository]):
         # The account, its role before the change and the role it was given, once it was asked.
         restore: tuple[str, UserRole, UserRole] | None = None
 
-        async def apply(user: User) -> None:
+        async def apply(user: User, an_admin_remains: AdminCheck) -> None:
             nonlocal restore
             previous_role = user.role
             user.change_role(role, expires_at, now)
+            await an_admin_remains()
             # Recorded before the call, so a failure after the swap, such as ending the sessions,
             # is still undone. Swapping back roles that were never swapped is harmless.
             restore = (user.identity_provider_ref, previous_role, role)
             await self._accounts.set_role(user.identity_provider_ref, role, previous_role)
 
         try:
-            return await change_async(self._repository, user_id, apply)
+            return await self._change_keeping_an_admin(user_id, apply)
         except Exception:
             if restore is not None:
                 # The original error is the one to report; a failed restore is logged by the
@@ -135,6 +139,27 @@ class UserService(Service[UserRepository]):
                 with suppress(Unavailable):
                     await self._accounts.set_role(*restore)
             raise
+
+    async def _change_keeping_an_admin(
+        self, user_id: UserId, apply: Callable[[User, AdminCheck], Awaitable[None]]
+    ) -> User:
+        """change_async for a change that may take away the user's admin access, refused if it
+        would leave no active admin. apply calls the check it is handed after the entity's rule and
+        before the identity provider, so a refusal usually never reaches it. The save checks again
+        with the admins held, so two admins removing each other at once cannot both succeed."""
+        user = await self._repository.get(user_id)
+        was_active_admin = user.is_active_admin()
+
+        async def an_admin_remains() -> None:
+            if was_active_admin:
+                others = await self._repository.other_active_admins(user_id)
+                require_an_admin_remains(was_active_admin, user, others)
+
+        await apply(user, an_admin_remains)
+        await self._repository.save_checking_admins(
+            user, lambda others: require_an_admin_remains(was_active_admin, user, others)
+        )
+        return user
 
     async def _set_access(self, identity_provider_ref: str, can_sign_in: bool) -> None:
         """Enables or disables the account. Both are idempotent, so setting an account already
