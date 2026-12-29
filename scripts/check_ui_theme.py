@@ -74,7 +74,25 @@ TEXT_ON_SURFACES = ("foreground", "muted-foreground", "primary")
 STATUSES = ("error", "warning", "success", "info")
 
 # Pairs the naming convention does not cover, or covers wrongly, each with its reason.
-EXTRA_PAIRS: tuple[tuple[str, str, float, str], ...] = ()
+_TOOLPATH_REASON = "drawn as toolpath lines on the viewport and as legend swatches on a card"
+EXTRA_PAIRS: tuple[tuple[str, str, float, str], ...] = tuple(
+    (token, surface, UI, _TOOLPATH_REASON)
+    for token in (
+        "line-support-interface",
+        "line-prime-tower",
+        "line-unknown",
+        "extruder-0",
+        "extruder-1",
+        "extruder-2",
+        "extruder-3",
+    )
+    for surface in ("viewport-background", "card")
+) + (
+    ("line-seam", "viewport-background", UI, "seam dots are drawn on the viewport"),
+    ("line-seam", "card", UI, "its legend swatch sits on a card"),
+    ("line-seam", "line-outer-wall", UI, "seam dots sit on the outer wall they start"),
+    ("model-edge", "model-face", UI, "edges are drawn over the model's lit faces"),
+)
 SKIPPED_PAIRS: dict[tuple[str, str], str] = {}
 
 SOURCES = (

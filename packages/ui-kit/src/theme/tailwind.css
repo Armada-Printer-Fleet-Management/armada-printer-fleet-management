@@ -41,6 +41,7 @@
   --color-model-face: var(--model-face);
   --color-model-side: var(--model-side);
   --color-model-shade: var(--model-shade);
+  --color-model-edge: var(--model-edge);
   --color-heat: var(--heat);
   --color-build-volume: var(--build-volume);
   --color-line-outer-wall: var(--line-outer-wall);
@@ -50,6 +51,14 @@
   --color-line-support: var(--line-support);
   --color-line-skirt: var(--line-skirt);
   --color-line-travel: var(--line-travel);
+  --color-line-support-interface: var(--line-support-interface);
+  --color-line-prime-tower: var(--line-prime-tower);
+  --color-line-unknown: var(--line-unknown);
+  --color-line-seam: var(--line-seam);
+  --color-extruder-0: var(--extruder-0);
+  --color-extruder-1: var(--extruder-1);
+  --color-extruder-2: var(--extruder-2);
+  --color-extruder-3: var(--extruder-3);
 
   --font-sans:
     'Figtree', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue',

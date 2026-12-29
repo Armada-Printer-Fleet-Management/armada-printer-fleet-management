@@ -3,10 +3,11 @@ import * as React from 'react';
 import { cn } from '../lib/utils';
 
 /** Where the bubble sits beside the wrapped control. */
-export type TooltipSide = 'right' | 'top' | 'bottom';
+export type TooltipSide = 'right' | 'left' | 'top' | 'bottom';
 
 const SIDE_CLASSES: Record<TooltipSide, string> = {
   right: 'top-1/2 left-full ml-2 -translate-y-1/2',
+  left: 'top-1/2 right-full mr-2 -translate-y-1/2',
   top: 'bottom-full left-1/2 mb-2 -translate-x-1/2',
   bottom: 'top-full left-1/2 mt-2 -translate-x-1/2',
 };

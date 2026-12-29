@@ -19,6 +19,12 @@ accessibility rules checked on every push. **Read it before writing UI** in `app
   `data-theme` on `<html>`; never pick a colour in code by checking the theme.
 - **Names carry the pairing:** text on a fill `x` is `x-foreground`, and its hover is `x-hover`.
 
+## Formatting
+
+Shared formatting and its unit constants (`formatDuration`, `SECONDS_PER_MINUTE`) live once, in
+`src/lib/format.ts`. It imports no React or DOM, so worker code reads it as `@armada/ui-kit/format`;
+UI code imports it from the package root.
+
 ## Loading skeletons
 
 A skeleton that no longer matches what replaces it makes the page jump when the content arrives.
