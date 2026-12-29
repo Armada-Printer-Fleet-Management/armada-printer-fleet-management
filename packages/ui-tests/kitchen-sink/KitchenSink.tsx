@@ -1,7 +1,12 @@
 import {
   AboutBox,
   type AboutLegalDocument,
+  Badge,
+  BadgeTone,
   BuildVolumeIcon,
+  Button,
+  ButtonVariant,
+  Callout,
   Card,
   CardContent,
   CardDescription,
@@ -17,8 +22,12 @@ import {
   FileIcon,
   FitViewIcon,
   HomeIcon,
+  Input,
   LegalAgreementDialog,
   OrganizationLogo,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
   PrinterIcon,
   SegmentedControl,
   SettingsIcon,
@@ -29,8 +38,9 @@ import {
   ToolbarButton,
   Tooltip,
   UploadIcon,
+  useToast,
 } from '@armada/ui-kit';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useCallback, useRef, useState } from 'react';
 
 // Long enough to scroll, with an unbroken run that must wrap rather than overflow its box.
 const sampleText = [
@@ -72,10 +82,29 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 /**
  * Every ui-kit component in its common states, on one page, so browser tests can check what is
- * actually drawn. `dialog` opens one modal dialog over the page, since only one can be open.
+ * actually drawn. `dialog` opens one modal dialog over the page, since only one can be open, or
+ * `popover` opens the popover. The toasts are shown by clicking their buttons.
  */
 export function KitchenSink({ dialog }: { dialog: string | null }) {
   const [view, setView] = useState<View>('list');
+  const popover = useRef<HTMLDivElement | null>(null);
+  const { toast } = useToast();
+
+  // Opens the popover as its element attaches, since showPopover() needs the element. StrictMode
+  // attaches it twice, so an open popover is left as it is.
+  const attachPopover = useCallback(
+    (element: HTMLDivElement | null) => {
+      popover.current = element;
+      if (
+        dialog === 'popover' &&
+        element &&
+        !element.matches(':popover-open')
+      ) {
+        element.showPopover();
+      }
+    },
+    [dialog],
+  );
 
   return (
     <main className="grid min-h-screen gap-8 bg-background p-6 text-foreground">
@@ -158,6 +187,93 @@ export function KitchenSink({ dialog }: { dialog: string | null }) {
           />
           <ToolbarButton label="Upload" icon={UploadIcon} disabled />
         </Toolbar>
+      </Section>
+
+      <Section title="Buttons">
+        <Button>Save</Button>
+        <Button variant={ButtonVariant.SECONDARY}>Cancel</Button>
+        <Button disabled>Saving…</Button>
+        <Button variant={ButtonVariant.SECONDARY} disabled>
+          Cancel
+        </Button>
+      </Section>
+
+      <Section title="Inputs">
+        <Input className="w-60" aria-label="Name" defaultValue="Example" />
+        <Input className="w-60" aria-label="Access ends" type="date" />
+        <Input
+          className="w-60"
+          aria-label="Disabled field"
+          defaultValue="Disabled"
+          disabled
+        />
+      </Section>
+
+      <Section title="Callouts">
+        {Object.values(BadgeTone).map((tone) => (
+          <Callout key={tone} tone={tone} className="w-60">
+            A {tone} notice that wraps onto a second line.
+          </Callout>
+        ))}
+      </Section>
+
+      {/* The browser tests click each of these, so every tone is drawn at once. The error is long,
+          so it must wrap. */}
+      <Section title="Toast">
+        <Button
+          variant={ButtonVariant.SECONDARY}
+          onClick={() =>
+            toast('The role was saved.', { tone: BadgeTone.SUCCESS })
+          }
+        >
+          Show a success message
+        </Button>
+        <Button
+          variant={ButtonVariant.SECONDARY}
+          onClick={() =>
+            toast('A newer version is available.', { tone: BadgeTone.INFO })
+          }
+        >
+          Show an information message
+        </Button>
+        <Button
+          variant={ButtonVariant.SECONDARY}
+          onClick={() =>
+            toast(
+              'The printer could not be reached. Check it is on and try again.',
+              { tone: BadgeTone.ERROR },
+            )
+          }
+        >
+          Show an error message
+        </Button>
+      </Section>
+
+      {/* ?dialog=popover opens it, with a line too long to fit that must wrap. */}
+      <Section title="Popover">
+        <Popover>
+          <PopoverTrigger indicator aria-label="Admin: change role">
+            <Badge tone={BadgeTone.INFO}>Admin</Badge>
+          </PopoverTrigger>
+          <PopoverContent ref={attachPopover} className="w-72">
+            <div className="flex flex-col gap-3">
+              <p className="font-medium">Popover title</p>
+              <p className="text-muted-foreground">
+                A longer line of text that is too wide for the panel and must
+                wrap rather than scroll sideways.
+              </p>
+              <div className="flex justify-end gap-2">
+                <Button
+                  variant={ButtonVariant.SECONDARY}
+                  onClick={() => popover.current?.hidePopover()}
+                >
+                  Cancel
+                </Button>
+                <Button>Save</Button>
+              </div>
+            </div>
+          </PopoverContent>
+        </Popover>
       </Section>
 
       {/* Its overlay shows only while files are dragged over it. */}

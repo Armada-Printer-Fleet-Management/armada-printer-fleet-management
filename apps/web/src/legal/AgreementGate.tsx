@@ -7,7 +7,7 @@ import { type ReactNode } from 'react';
 import texts from 'virtual:legal-documents';
 
 import { apiClient } from '../lib/api';
-import { useAuth } from '../lib/auth-context';
+import { useSession } from '../lib/session-context';
 import { licenceNotices } from './documents';
 
 const { title } = read(OrganizationInfoSchema);
@@ -30,7 +30,7 @@ async function accept(document: LegalDocument) {
  * that asks for acceptance. Signed out, the app renders as it is.
  */
 export function AgreementGate({ children }: { children: ReactNode }) {
-  const { user, loading } = useAuth();
+  const { session: user, loading } = useSession();
   if (loading) return null;
   if (!user) return <>{children}</>;
   // Keyed by the user, so signing in as someone else checks their agreements afresh.

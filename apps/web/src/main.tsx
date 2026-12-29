@@ -4,7 +4,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { WebRouter } from './WebRouter';
 import './index.css';
-import { AuthProvider } from './lib/auth-context';
+import { SessionProvider } from './lib/session-context';
 import { setThemePreference, themePreference } from './lib/theme-preference';
 
 const container = document.getElementById('root');
@@ -18,11 +18,11 @@ root.render(
       initialPreference={themePreference()}
       onPreferenceChange={setThemePreference}
     >
-      <AuthProvider>
+      <SessionProvider>
         <QueryClientProvider client={queryClient}>
           <WebRouter />
         </QueryClientProvider>
-      </AuthProvider>
+      </SessionProvider>
     </ThemeProvider>
   </React.StrictMode>,
 );

@@ -34,10 +34,10 @@ const fakes = vi.hoisted(() => ({
   lists: 0,
 }));
 
-vi.mock('../lib/auth-context', () => ({
+vi.mock('../lib/session-context', () => ({
   // The layout and page read only the subject, so a partial user stands in.
-  useAuth: () => ({
-    user: { profile: { sub: 'student-a' } } as unknown as User,
+  useSession: () => ({
+    session: { profile: { sub: 'student-a' } } as unknown as User,
     loading: false,
     signIn: vi.fn(),
     signOut: vi.fn(),

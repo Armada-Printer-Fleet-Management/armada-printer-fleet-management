@@ -13,7 +13,7 @@ from proto_utils.mappers.printer_queue import PrinterQueueMapper
 from proto_utils.mappers.session import SessionMapper
 from proto_utils.mappers.slice_profile import SliceProfileMapper
 from proto_utils.mappers.slice_settings import SliceSettingsMapper
-from proto_utils.mappers.user import UserMapper
+from proto_utils.mappers.user import RoleChange, UserMapper
 
 __all__ = [
     "AgreementMapper",
@@ -25,6 +25,7 @@ __all__ = [
     "PrinterMapper",
     "PrinterQueueMapper",
     "PrinterTypeMapper",
+    "RoleChange",
     "SessionMapper",
     "SliceProfileMapper",
     "SliceSettingsMapper",

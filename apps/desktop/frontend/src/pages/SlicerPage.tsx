@@ -12,10 +12,11 @@ import {
   useModelFile,
   usePrinterTypes,
 } from '@armada/slicer/ui';
-import { FileDropTarget, FileIcon, type RequestFailure } from '@armada/ui-kit';
+import { FileDropTarget, FileIcon } from '@armada/ui-kit';
 import { useRef, useState } from 'react';
 
 import { listPrinterTypes } from '../ipc/printer';
+import { classifyFailure } from '../lib/ipc-errors';
 import { routePaths } from '../routes';
 
 // Staff review submitted prints and work out why prints failed; students use the web app.
@@ -23,16 +24,6 @@ const SUPPORTED_FEATURES = [
   SlicerFeature.REVIEW,
   SlicerFeature.FAILURE_DIAGNOSIS,
 ] as const;
-
-// The backend's exception class name arrives as the error's name.
-function classifyFailure(error: unknown): RequestFailure {
-  if (!(error instanceof Error)) return 'other';
-  if (error.name === 'SignInRequired') return 'signed-out';
-  if (error.name === 'Unavailable' || error.name === 'ServerNotConfigured') {
-    return 'unreachable';
-  }
-  return 'other';
-}
 
 /** Where staff open a model and inspect it on the printer's bed. */
 export function SlicerPage() {

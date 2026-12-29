@@ -21,10 +21,10 @@ const fakes = vi.hoisted(() => ({
   listPrintJobs: vi.fn(),
 }));
 
-vi.mock('../lib/auth-context', () => ({
+vi.mock('../lib/session-context', () => ({
   // The page reads only the subject, so a partial user stands in for oidc-client-ts's.
-  useAuth: () => ({
-    user: fakes.user as User | null,
+  useSession: () => ({
+    session: fakes.user as User | null,
     loading: false,
     signIn: vi.fn(),
     signOut: vi.fn(),

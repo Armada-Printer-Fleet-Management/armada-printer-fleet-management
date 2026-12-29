@@ -19,7 +19,9 @@ this package; this package never depends on an app.
   `browserTestConfig({ port, command })`, the settings every suite shares.
 - `kitchen-sink/` and `e2e/`: ui-kit's own browser tests. The kitchen sink is a test-only page
   that renders every ui-kit component in its common states. `?theme=light|dark|system` sets the
-  start theme; `?dialog=<name>` opens one modal dialog over it.
+  start theme; `?dialog=<name>` opens one modal dialog, or the popover, over it. A state in
+  `e2e/kitchen-sink-states.ts` may instead list buttons to click once the page is open, as the
+  toasts do; `openKitchenSinkState()` opens the page and clicks them.
 
 ## Adding browser tests to an app
 
