@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from core_domain.auth import User, UserRole, UserStatus
+from core_domain.auth import User, UserRole, UserStatus, require_an_admin_remains
 from core_domain.auth.entities import MAX_EMAIL_LENGTH, MAX_NAME_LENGTH
 from core_domain.ddd import RuleViolation
 
@@ -405,3 +405,44 @@ def test_update_details_refuses_a_name_over_the_limit_and_changes_nothing(
         user.update_details(first_name, last_name, LATER)
 
     assert (user.first_name, user.last_name, user.updated_at) == ("First", "Last", NOW)
+
+
+# Each takes an active admin's admin access away.
+_REMOVALS: list[Callable[[User], None]] = [
+    lambda user: user.change_role(UserRole.STAFF, None, NOW),
+    lambda user: user.suspend(NOW),
+    lambda user: user.delete(NOW),
+]
+_REMOVAL_IDS = ["demote", "suspend", "delete"]
+
+
+@pytest.mark.parametrize("removal", _REMOVALS, ids=_REMOVAL_IDS)
+def test_require_an_admin_remains_refuses_taking_away_the_last_active_admin(
+    removal: Callable[[User], None],
+) -> None:
+    user = create(role=UserRole.ADMIN)
+    removal(user)
+
+    with pytest.raises(RuleViolation, match="last active admin"):
+        require_an_admin_remains(True, user, 0)
+
+
+@pytest.mark.parametrize("removal", _REMOVALS, ids=_REMOVAL_IDS)
+def test_require_an_admin_remains_allows_it_while_another_active_admin_remains(
+    removal: Callable[[User], None],
+) -> None:
+    user = create(role=UserRole.ADMIN)
+    removal(user)
+
+    require_an_admin_remains(True, user, 1)
+
+
+@pytest.mark.parametrize("removal", _REMOVALS, ids=_REMOVAL_IDS)
+def test_require_an_admin_remains_never_refuses_a_user_who_was_not_an_active_admin(
+    removal: Callable[[User], None],
+) -> None:
+    user = create(role=UserRole.STUDENT)
+    was_active_admin = user.is_active_admin()
+    removal(user)
+
+    require_an_admin_remains(was_active_admin, user, 0)

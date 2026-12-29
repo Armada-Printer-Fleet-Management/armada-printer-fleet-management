@@ -104,6 +104,10 @@ class User(Entity[UserId]):
     def can_sign_in(self) -> bool:
         return self.status is UserStatus.ACTIVE
 
+    def is_active_admin(self) -> bool:
+        """True for an admin who can sign in, and so can manage other users."""
+        return self.role is UserRole.ADMIN and self.status is UserStatus.ACTIVE
+
     def can_suspend(self) -> bool:
         return self.status is UserStatus.ACTIVE
 
@@ -196,6 +200,15 @@ class Session(Entity[SessionId]):
         _require_name_length("last name", last_name)
         session_id = SessionId(uuid5(NAMESPACE_URL, f"{issuer}#{provider_session}"))
         return cls(session_id, email, first_name, last_name)
+
+
+def require_an_admin_remains(was_active_admin: bool, user: User, other_active_admins: int) -> None:
+    """Refuses a change that took away the last active admin's access, since only an admin can
+    give it back to anyone. other_active_admins counts every active admin but this user."""
+    if was_active_admin and not user.is_active_admin() and other_active_admins == 0:
+        raise RuleViolation(
+            "The last active admin cannot lose admin access. Make another user an admin first."
+        )
 
 
 def _valid_email(email: str) -> str:
