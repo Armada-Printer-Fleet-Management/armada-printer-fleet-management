@@ -1,3 +1,4 @@
+import asyncio
 from dataclasses import dataclass, field
 from uuid import uuid4
 
@@ -11,6 +12,7 @@ from core_domain.ddd import (
     TypedId,
     Unavailable,
     change,
+    change_async,
 )
 
 
@@ -102,3 +104,42 @@ def test_already_exists_names_the_field_but_not_the_value() -> None:
     error = AlreadyExists("user", "email")
     assert str(error) == "A user with this email already exists"
     assert error.field == "email"
+
+
+class InMemoryAsync:
+    def __init__(self, repository: InMemory) -> None:
+        self._repository = repository
+
+    async def get(self, entity_id: AlphaId) -> Alpha:
+        return self._repository.get(entity_id)
+
+    async def save(self, entity: Alpha) -> None:
+        self._repository.save(entity)
+
+
+def test_change_saves_through_a_given_save_instead_of_the_repository() -> None:
+    repository = InMemory()
+    entity_id = AlphaId.new()
+    repository.save(Alpha(entity_id))
+    saved: list[int] = []
+
+    change(repository, entity_id, Alpha.increment, lambda entity: saved.append(entity.count))
+
+    assert saved == [1]
+    assert repository.save_count == 1
+
+
+def test_change_async_saves_through_a_given_save_instead_of_the_repository() -> None:
+    repository = InMemory()
+    entity_id = AlphaId.new()
+    repository.save(Alpha(entity_id))
+    saved: list[int] = []
+
+    async def save(entity: Alpha) -> None:
+        saved.append(entity.count)
+
+    # core-domain has no async test plugin, so the test runs its own loop.
+    asyncio.run(change_async(InMemoryAsync(repository), entity_id, Alpha.increment, save))
+
+    assert saved == [1]
+    assert repository.save_count == 1
