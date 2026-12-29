@@ -57,9 +57,11 @@ export function PrinterTypePicker({
       </span>
     );
   }
+  // The select fills the whole box, under the icon, so a click anywhere on it opens the list and
+  // its focus ring goes round the icon too.
   return (
-    <span className={cn(chipClass, 'relative pr-1', className)}>
-      <PrinterIcon className="size-4 shrink-0" />
+    <span className={cn('relative inline-flex h-10 min-w-0', className)}>
+      <PrinterIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-foreground" />
       <label htmlFor={id} className="sr-only">
         Printer
       </label>
@@ -67,7 +69,7 @@ export function PrinterTypePicker({
         id={id}
         value={value}
         onChange={(event) => onValueChange(event.target.value)}
-        className="h-full min-w-0 cursor-pointer truncate bg-background pr-1 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        className="h-full w-full min-w-0 cursor-pointer truncate rounded-lg border border-border bg-background pr-2 pl-9 text-sm text-foreground hover:bg-secondary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
       >
         {options.map((option) => (
           <option key={option.value} value={option.value}>

@@ -59,6 +59,10 @@ const sizes = [
   { name: 'small laptop', width: 1024, height: 600 },
 ];
 
+// The page's one file picker takes models, and G-code to see its layers.
+const SLICER_FILE_ACCEPT = '.stl,.obj,.gcode';
+// Parsing a few megabytes of G-code in a worker can pass the default wait when tests run in parallel.
+const GCODE_PARSE_TIMEOUT_MS = 20_000;
 // Long enough for the Benchy, opened first, to finish reading after the bridge, opened second.
 const SLOW_FILE_SETTLE_MS = 3000;
 // A few wheel notches: enough to change the view visibly.
@@ -84,12 +88,22 @@ async function openSlicer(page: Page, theme: (typeof themes)[number]) {
   await expect(page.getByRole('combobox', { name: 'Printer' })).toBeVisible();
 }
 
-/** Opens files through the page's own picker, the same input a person uses. */
+/** Opens files through the page's own file picker, the same input a person uses. */
 async function chooseFile(
   page: Page,
   files: string | { name: string; mimeType: string; buffer: Buffer },
 ) {
-  await page.locator('input[type="file"]').first().setInputFiles(files);
+  await page
+    .locator(`input[type="file"][accept="${SLICER_FILE_ACCEPT}"]`)
+    .first()
+    .setInputFiles(files);
+}
+
+/** The stage the pipeline is at, from the header's Model › Layers › Review steps. */
+function currentStage(page: Page) {
+  return page
+    .getByRole('list', { name: 'Steps' })
+    .locator('[aria-current="step"]');
 }
 
 /** The view once it stops changing: a model is drawn a frame or two after it opens. */
@@ -112,6 +126,26 @@ async function settledView(view: Locator): Promise<Buffer> {
 
 function modelInfo(page: Page) {
   return page.getByText(/triangles$/);
+}
+
+/** Opens G-code through the page's file picker and waits for its layers. */
+async function importGcode(page: Page) {
+  await chooseFile(page, GCODE);
+  await expect(layerHeading(page)).toBeVisible({
+    timeout: GCODE_PARSE_TIMEOUT_MS,
+  });
+}
+
+/** The title of the print summary's layer section, "Layer n of m". */
+function layerHeading(page: Page) {
+  return page.locator('summary').filter({ hasText: /Layer \d+ of \d+$/ });
+}
+
+/** The two whole numbers in a readout such as "Move 12 of 40". */
+async function countOf(slider: Locator): Promise<[number, number]> {
+  const text = (await slider.getAttribute('aria-valuetext')) ?? '';
+  const [, current, total] = /(\d+) of (\d+)/.exec(text) ?? [];
+  return [Number(current), Number(total)];
 }
 
 async function expectPageQuality(page: Page, where: string) {
@@ -156,6 +190,19 @@ test.describe('page quality', () => {
           `the slicer with a model, ${theme}, ${size.name}`,
         );
       });
+
+      test(`${theme} theme at ${size.name} size, showing G-code layers`, async ({
+        page,
+      }) => {
+        test.slow();
+        await page.setViewportSize(size);
+        const errors = await pageErrors(page, async () => {
+          await openSlicer(page, theme);
+          await importGcode(page);
+        });
+        expect(errors, 'errors while importing G-code').toEqual([]);
+        await expectPageQuality(page, `the layer view, ${theme}, ${size.name}`);
+      });
     }
 
     test(`${theme} theme printer list is drawn on the theme's background`, async ({
@@ -185,17 +232,10 @@ test.describe('opening files', () => {
     await expect(modelInfo(page)).toContainText(BRIDGE_INFO);
   });
 
-  test('a G-code file is refused with what to open instead', async ({
-    page,
-  }) => {
+  test('a G-code file opens in Layers', async ({ page }) => {
     await openSlicer(page, 'light');
-    await chooseFile(page, GCODE);
-    await expect(page.getByRole('alert')).toContainText(
-      'This is a G-code file',
-    );
-    await expect(
-      page.getByRole('button', { name: 'Choose another file' }),
-    ).toBeVisible();
+    await importGcode(page);
+    await expect(currentStage(page)).toHaveText('Layers');
   });
 
   test('a file that is not a model is refused as unreadable', async ({
@@ -287,5 +327,62 @@ test.describe('view tools', () => {
     await expect
       .poll(async () => (await view.screenshot()).equals(opened))
       .toBe(true);
+  });
+});
+
+test.describe('layer view', () => {
+  test('importing G-code opens Layers at its top layer', async ({ page }) => {
+    await openSlicer(page, 'light');
+    await importGcode(page);
+
+    await expect(currentStage(page)).toHaveText('Layers');
+    const [top, layers] = await countOf(
+      page.getByRole('slider', { name: 'Layer', exact: true }),
+    );
+    expect(top).toBe(layers);
+    await expect(layerHeading(page)).toContainText(
+      `Layer ${layers} of ${layers}`,
+    );
+  });
+
+  test('selecting a legend row hides or shows its line type', async ({
+    page,
+  }) => {
+    await openSlicer(page, 'light');
+    await importGcode(page);
+    await page.locator('summary').filter({ hasText: 'Line types' }).click();
+
+    await expect(page.getByRole('button', { name: /^Travel/ })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    const outerWall = page.getByRole('button', { name: /^Outer wall/ });
+    await expect(outerWall).toHaveAttribute('aria-pressed', 'true');
+    await outerWall.click();
+    await expect(outerWall).toHaveAttribute('aria-pressed', 'false');
+    await outerWall.click();
+    await expect(outerWall).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('the arrow keys step one layer and one move', async ({ page }) => {
+    await openSlicer(page, 'light');
+    await importGcode(page);
+    const layer = page.getByRole('slider', { name: 'Layer', exact: true });
+    const move = page.getByRole('slider', { name: 'Move' });
+    const [, layers] = await countOf(layer);
+
+    await page.getByLabel(/^Layer view of/).focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(layerHeading(page)).toContainText(
+      `Layer ${layers - 1} of ${layers}`,
+    );
+    const [last, moves] = await countOf(move);
+    expect(last).toBe(moves);
+
+    await page.keyboard.press('ArrowLeft');
+    await expect(move).toHaveAttribute(
+      'aria-valuetext',
+      `Move ${moves - 1} of ${moves}`,
+    );
   });
 });
