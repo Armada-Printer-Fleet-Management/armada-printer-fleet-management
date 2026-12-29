@@ -8,10 +8,11 @@ import {
   type CurrentSession,
   CurrentSessionSchema,
 } from '../gen/desktop/v1/current_session_pb';
-import { signIn } from '../ipc/session';
+import { session, signIn } from '../ipc/session';
+import { SessionProvider } from './session-context';
 import { useSignIn } from './use-sign-in';
 
-vi.mock('../ipc/session', () => ({ signIn: vi.fn() }));
+vi.mock('../ipc/session', () => ({ session: vi.fn(), signIn: vi.fn() }));
 
 const SIGNED_IN = create(CurrentSessionSchema, {
   session: { email: 'operator@example.edu' },
@@ -32,13 +33,16 @@ function pendingSignIn() {
 
 beforeEach(() => {
   vi.mocked(signIn).mockReset();
+  vi.mocked(session).mockResolvedValue(create(CurrentSessionSchema, {}));
 });
 
 it('waits for the browser, then reports success and returns to idle', async () => {
   const pending = pendingSignIn();
   vi.mocked(signIn).mockReturnValue(pending.promise);
   const onSignedIn = vi.fn();
-  const { result } = renderHook(() => useSignIn(onSignedIn));
+  const { result } = renderHook(() => useSignIn(onSignedIn), {
+    wrapper: SessionProvider,
+  });
 
   act(() => result.current.start());
   expect(result.current.state.status).toBe('waiting');
@@ -51,7 +55,9 @@ it('waits for the browser, then reports success and returns to idle', async () =
 it('shows the message of a failed sign-in', async () => {
   vi.mocked(signIn).mockRejectedValue(new Error('Sign-in was cancelled.'));
   const onSignedIn = vi.fn();
-  const { result } = renderHook(() => useSignIn(onSignedIn));
+  const { result } = renderHook(() => useSignIn(onSignedIn), {
+    wrapper: SessionProvider,
+  });
 
   act(() => result.current.start());
 
@@ -71,7 +77,9 @@ it('ignores the result of an attempt that was restarted', async () => {
     .mockReturnValueOnce(first.promise)
     .mockReturnValueOnce(second.promise);
   const onSignedIn = vi.fn();
-  const { result } = renderHook(() => useSignIn(onSignedIn));
+  const { result } = renderHook(() => useSignIn(onSignedIn), {
+    wrapper: SessionProvider,
+  });
 
   act(() => result.current.start());
   act(() => result.current.start());

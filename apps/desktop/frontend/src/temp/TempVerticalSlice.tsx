@@ -39,8 +39,8 @@ import {
   transitionPrinter,
 } from '../ipc/printer';
 import { listPrinterQueues } from '../ipc/printer-queue';
-import { session } from '../ipc/session';
 import { getSliceSettings } from '../ipc/slicer-configuration';
+import { useSession } from '../lib/session-context';
 
 type Action = MessageInitShape<
   typeof TransitionPrintJobRequestSchema
@@ -94,6 +94,7 @@ async function transition(printJobId: string | undefined, action: Action) {
 }
 
 export function TempVerticalSlice() {
+  const { session } = useSession();
   const [snapshot, setSnapshot] = React.useState<Snapshot>(EMPTY);
   const [selected, setSelected] = React.useState<string>();
   const [printerTypes, setPrinterTypes] = React.useState<PrinterType[]>([]);
@@ -218,8 +219,7 @@ export function TempVerticalSlice() {
       actions: [
         {
           label: 'Print jobs by owner',
-          run: async () => {
-            const current = await session();
+          run: () => {
             const byOwner: Record<
               string,
               { printJobId?: string; status?: string }[]
@@ -231,13 +231,13 @@ export function TempVerticalSlice() {
                 status: PrintJobStatus[job.status],
               });
             }
-            return {
-              signedInAs: current.session
-                ? `${current.session.firstName} ${current.session.lastName}`
+            return Promise.resolve({
+              signedInAs: session
+                ? `${session.firstName} ${session.lastName}`
                 : 'nobody: sign in first',
               seesEveryJob: 'staff and admin see every job, with real statuses',
               byOwner,
-            };
+            });
           },
         },
         {

@@ -13,7 +13,7 @@ import requests
 from authlib.common.errors import AuthlibBaseError
 from authlib.common.security import generate_token
 from authlib.integrations.requests_client import OAuth2Session
-from core_domain.auth import Session
+from core_domain.auth import Session, UserRole
 from core_domain.ddd import EntityNotFound, RuleViolation, Unavailable
 from core_domain.ids import SessionId
 
@@ -45,12 +45,14 @@ class OidcSessions(SessionRepository):
         self,
         issuer: str,
         client_id: str,
+        roles_claim: str,
         settings_path: Path,
         open_browser: Callable[[str], object] = webbrowser.open,
         sign_in_timeout_s: float = SIGN_IN_TIMEOUT_S,
     ) -> None:
         self._issuer = issuer.rstrip("/")
         self._client_id = client_id
+        self._roles_claim = roles_claim
         self._settings_path = settings_path
         self._open_browser = open_browser
         self._sign_in_timeout_s = sign_in_timeout_s
@@ -188,10 +190,11 @@ class OidcSessions(SessionRepository):
         try:
             return Session.from_provider(
                 self._issuer,
-                _claim(_id_token_claims(token), "sid"),
+                _claim(_jwt_claims(token.get("id_token")), "sid"),
                 _claim(claims, "email"),
                 _claim(claims, "given_name"),
                 _claim(claims, "family_name"),
+                _roles(_jwt_claims(token.get("access_token")), self._roles_claim),
             )
         except RuleViolation as error:
             client.close()
@@ -227,18 +230,34 @@ def _raise_for_refusal(redirect: str) -> None:
         raise SignInFailed(f"The sign-in provider refused the sign-in: {description}")
 
 
-def _id_token_claims(token: dict[str, object]) -> dict[str, object]:
-    """The ID token's claims, unverified: it came straight from the provider's token endpoint
-    over TLS, which OpenID Connect Core 3.1.3.7 accepts in place of checking its signature."""
-    id_token = token.get("id_token")
-    if not isinstance(id_token, str) or id_token.count(".") != 2:
+def _jwt_claims(token: object) -> dict[str, object]:
+    """A JWT's claims, unverified: the token came straight from the provider's token endpoint
+    over TLS, which OpenID Connect Core 3.1.3.7 accepts in place of checking its signature. Empty
+    when the token is missing or not a JWT."""
+    if not isinstance(token, str) or token.count(".") != 2:
         return {}
-    payload = id_token.split(".")[1]
+    payload = token.split(".")[1]
     try:
         claims: object = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
     except (binascii.Error, ValueError):
         return {}
     return cast(dict[str, object], claims) if isinstance(claims, dict) else {}
+
+
+def _roles(claims: dict[str, object], path: str) -> frozenset[UserRole]:
+    """The roles listed at the dotted claim path, matched to UserRole by name in any case. Names
+    that are not a role, such as the provider's own default roles, are ignored."""
+    value: object = claims
+    for name in path.split("."):
+        value = _child(value, name)
+    if not isinstance(value, list):
+        return frozenset()
+    names = {item.upper() for item in cast(list[object], value) if isinstance(item, str)}
+    return frozenset(UserRole[name] for name in names if name in UserRole.__members__)
+
+
+def _child(value: object, name: str) -> object:
+    return cast(dict[str, object], value).get(name) if isinstance(value, dict) else None
 
 
 def _claim(claims: dict[str, object], name: str) -> str:

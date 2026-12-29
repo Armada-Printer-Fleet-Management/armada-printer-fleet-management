@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 
-import { ThemeProvider } from '@armada/ui-kit';
+import { ThemeProvider, ToastProvider } from '@armada/ui-kit';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { DesktopRoutes } from './DesktopRouter';
+import { SessionProvider } from './lib/session-context';
 import { navRoutes, routePaths } from './routes';
 
 afterEach(() => {
@@ -30,11 +31,14 @@ window.matchMedia = (query: string) =>
 function renderApp() {
   render(
     <ThemeProvider initialPreference="system">
-      <MemoryRouter>
-        <DesktopRoutes />
-        <LocationProbe />
-      </MemoryRouter>
+      <ToastProvider>
+        <MemoryRouter>
+          <DesktopRoutes />
+          <LocationProbe />
+        </MemoryRouter>
+      </ToastProvider>
     </ThemeProvider>,
+    { wrapper: SessionProvider },
   );
 }
 

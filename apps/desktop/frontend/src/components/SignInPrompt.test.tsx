@@ -4,14 +4,23 @@ import { create } from '@bufbuild/protobuf';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
-import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import { CurrentSessionSchema } from '../gen/desktop/v1/current_session_pb';
 import { SIGN_IN_REQUIRED_EVENT } from '../ipc/pywebview';
-import { signIn } from '../ipc/session';
+import { session, signIn } from '../ipc/session';
+import { SessionProvider } from '../lib/session-context';
 import { SignInPrompt } from './SignInPrompt';
 
-vi.mock('../ipc/session', () => ({ signIn: vi.fn() }));
+vi.mock('../ipc/session', () => ({ session: vi.fn(), signIn: vi.fn() }));
 
 // jsdom has no showModal() or close(); these do the part the dialog relies on.
 beforeAll(() => {
@@ -28,6 +37,10 @@ afterAll(() => {
   Reflect.deleteProperty(HTMLDialogElement.prototype, 'close');
 });
 
+beforeEach(() => {
+  vi.mocked(session).mockResolvedValue(create(CurrentSessionSchema, {}));
+});
+
 afterEach(cleanup);
 
 function renderDialog() {
@@ -35,6 +48,7 @@ function renderDialog() {
     <MemoryRouter>
       <SignInPrompt />
     </MemoryRouter>,
+    { wrapper: SessionProvider },
   );
   const dialog = document.querySelector('dialog');
   if (!dialog) throw new Error('SignInPrompt rendered no dialog');

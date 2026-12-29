@@ -21,6 +21,7 @@ from armada_infrastructure.application_server.printer_queue import ApplicationSe
 from armada_runtime.environment import Environment
 from armada_runtime.settings import (
     DEFAULT_AUTH_CLIENT_ID,
+    DEFAULT_AUTH_ROLES_CLAIM,
     DEV_AUTH_ISSUER,
     DEV_SERVER_URL,
     InvalidSettings,
@@ -107,6 +108,34 @@ def test_a_sign_in_setting_that_is_not_text_raises_invalid_settings(tmp_path: Pa
     path.write_text("auth_client_id: [1, 2]\n", encoding="utf-8")
 
     with pytest.raises(InvalidSettings, match="auth_client_id"):
+        load_settings(path, DEV_SERVER_URL)
+
+
+def test_the_template_writes_the_default_roles_claim() -> None:
+    template = yaml.safe_load(settings_template(DEV_SERVER_URL))
+
+    assert template["auth_roles_claim"] == DEFAULT_AUTH_ROLES_CLAIM == "realm_access.roles"
+
+
+def test_a_file_without_the_roles_claim_takes_the_default(tmp_path: Path) -> None:
+    path = tmp_path / "settings.yaml"
+    path.write_text('server_url: ""\nauth_issuer: ""\nauth_client_id: x\n', encoding="utf-8")
+
+    assert load_settings(path, DEV_SERVER_URL).auth_roles_claim == DEFAULT_AUTH_ROLES_CLAIM
+
+
+def test_an_edited_roles_claim_is_read(tmp_path: Path) -> None:
+    path = tmp_path / "settings.yaml"
+    path.write_text("auth_roles_claim: groups\n", encoding="utf-8")
+
+    assert load_settings(path, DEV_SERVER_URL).auth_roles_claim == "groups"
+
+
+def test_a_roles_claim_that_is_not_text_raises_invalid_settings(tmp_path: Path) -> None:
+    path = tmp_path / "settings.yaml"
+    path.write_text("auth_roles_claim: [a, b]\n", encoding="utf-8")
+
+    with pytest.raises(InvalidSettings, match="auth_roles_claim"):
         load_settings(path, DEV_SERVER_URL)
 
 

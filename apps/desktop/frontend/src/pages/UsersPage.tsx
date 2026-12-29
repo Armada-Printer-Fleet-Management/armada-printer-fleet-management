@@ -3,6 +3,7 @@ import { timestampDate } from '@bufbuild/protobuf/wkt';
 import {
   Badge,
   BadgeTone,
+  Button,
   type RequestFailure,
   Table,
   TableBody,
@@ -14,44 +15,25 @@ import {
   TableSkeletonRows,
   Pagination,
   cn,
+  formatDay,
   pageWindow,
   requestFailureMessage,
   useTableColumns,
+  useToast,
 } from '@armada/ui-kit';
-import { type User, UserRole, UserStatus } from '../gen/auth/v1/user_pb';
+import { RoleCell } from '../components/RoleCell';
+import { type User, UserRole } from '../gen/auth/v1/user_pb';
 import { listUsers } from '../ipc/user';
+import { useSession } from '../lib/session-context';
+import { classifyFailure } from '../lib/ipc-errors';
+import {
+  ROLE_LABELS,
+  STATUS_LABELS,
+  STATUS_TONES,
+  displayName,
+  fullName,
+} from '../lib/users';
 import { routePaths } from '../routes';
-
-const ROLE_LABELS: Record<UserRole, string> = {
-  [UserRole.UNSPECIFIED]: 'Unknown',
-  [UserRole.GUEST]: 'Guest',
-  [UserRole.STUDENT]: 'Student',
-  [UserRole.STAFF]: 'Staff',
-  [UserRole.ADMIN]: 'Admin',
-};
-
-const STATUS_LABELS: Record<UserStatus, string> = {
-  [UserStatus.UNSPECIFIED]: 'Unknown',
-  [UserStatus.ACTIVE]: 'Active',
-  [UserStatus.SUSPENDED]: 'Suspended',
-  [UserStatus.DELETED]: 'Deleted',
-};
-
-// Only admins stand out: they can change the system and everyone in it.
-const ROLE_TONES: Record<UserRole, BadgeTone> = {
-  [UserRole.UNSPECIFIED]: BadgeTone.ERROR,
-  [UserRole.GUEST]: BadgeTone.NEUTRAL,
-  [UserRole.STUDENT]: BadgeTone.NEUTRAL,
-  [UserRole.STAFF]: BadgeTone.NEUTRAL,
-  [UserRole.ADMIN]: BadgeTone.INFO,
-};
-
-const STATUS_TONES: Record<UserStatus, BadgeTone> = {
-  [UserStatus.UNSPECIFIED]: BadgeTone.ERROR,
-  [UserStatus.ACTIVE]: BadgeTone.SUCCESS,
-  [UserStatus.SUSPENDED]: BadgeTone.ERROR,
-  [UserStatus.DELETED]: BadgeTone.NEUTRAL,
-};
 
 const COLUMNS: readonly TableColumn[] = [
   { id: 'name', label: 'Name', width: 20, minWidth: 120 },
@@ -60,9 +42,6 @@ const COLUMNS: readonly TableColumn[] = [
   { id: 'status', label: 'Account Status', width: 18, minWidth: 136 },
   { id: 'last-sign-in', label: 'Last sign-in', width: 18, minWidth: 128 },
 ];
-
-const BUTTON_CLASS =
-  'w-fit rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50';
 
 const PAGE_SIZES = [10, 20, 50, 100] as const;
 const DEFAULT_PAGE_SIZE = 10;
@@ -78,28 +57,25 @@ type State =
   | { kind: 'failed'; failure: RequestFailure; move: PageMove }
   | { kind: 'loaded' };
 
-// The backend's exception class name arrives as the error's name.
-function classifyFailure(error: unknown): RequestFailure {
-  if (!(error instanceof Error)) return 'other';
-  if (error.name === 'SignInRequired') return 'signed-out';
-  if (error.name === 'Unavailable' || error.name === 'ServerNotConfigured') {
-    return 'unreachable';
-  }
-  return 'other';
-}
-
 function lastSignIn(user: User): string {
   return user.lastLoginAt
-    ? timestampDate(user.lastLoginAt).toLocaleDateString(undefined, {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-      })
+    ? formatDay(timestampDate(user.lastLoginAt))
     : 'Never';
 }
 
-function fullName(user: User): string {
-  return `${user.firstName} ${user.lastName}`.trim();
+// A guest's message names their last day and what happens after it, since a change to only that
+// day leaves the role badge as it was.
+function roleChangedMessage(user: User, ownAccount: boolean): string {
+  if (user.role === UserRole.GUEST && user.expiresAt) {
+    const day = formatDay(timestampDate(user.expiresAt));
+    return ownAccount
+      ? `You are now a guest. Your account will be disabled automatically after ${day}. Sign in again to continue.`
+      : `${displayName(user)} is now a guest. Their account will be disabled automatically after ${day}.`;
+  }
+  const role = ROLE_LABELS[user.role];
+  return ownAccount
+    ? `Your role is now ${role}. Sign in again to continue.`
+    : `${displayName(user)} is now ${role}.`;
 }
 
 export function UsersPage() {
@@ -111,6 +87,24 @@ export function UsersPage() {
   const hasMoreRef = React.useRef(true);
 
   const columns = useTableColumns(COLUMNS);
+  const { session, signOut } = useSession();
+  const { toast } = useToast();
+  // A hint for what to show; the server refuses a role change from anyone but an admin.
+  const isAdmin = session?.roles.includes(UserRole.ADMIN) ?? false;
+  const isOwnAccount = (user: User) =>
+    session !== null &&
+    user.email.toLowerCase() === session.email.toLowerCase();
+
+  const replaceUser = (updated: User) => {
+    usersRef.current = usersRef.current.map((user) =>
+      user.id?.value === updated.id?.value ? updated : user,
+    );
+    setUsers(usersRef.current);
+    const ownAccount = isOwnAccount(updated);
+    toast(roleChangedMessage(updated, ownAccount), { tone: BadgeTone.SUCCESS });
+    // The server has ended your sessions, so the admin controls must go now, not at the next call.
+    if (ownAccount) void signOut().catch(() => undefined);
+  };
 
   // Table paging over the loaded users; it never reaches the server.
   const [page, setPage] = React.useState(1);
@@ -246,9 +240,12 @@ export function UsersPage() {
                     {user.email}
                   </TableCell>
                   <TableCell>
-                    <Badge tone={ROLE_TONES[user.role]}>
-                      {ROLE_LABELS[user.role]}
-                    </Badge>
+                    <RoleCell
+                      user={user}
+                      editable={isAdmin}
+                      isOwnAccount={isOwnAccount(user)}
+                      onChanged={replaceUser}
+                    />
                   </TableCell>
                   <TableCell>
                     <Badge tone={STATUS_TONES[user.status]}>
@@ -268,13 +265,7 @@ export function UsersPage() {
       {state.kind === 'failed' && (
         <div role="alert" className="flex flex-col gap-3">
           <p>{requestFailureMessage(state.failure)}</p>
-          <button
-            type="button"
-            className={BUTTON_CLASS}
-            onClick={() => moveTo(state.move)}
-          >
-            Retry
-          </button>
+          <Button onClick={() => moveTo(state.move)}>Retry</Button>
         </div>
       )}
     </div>
