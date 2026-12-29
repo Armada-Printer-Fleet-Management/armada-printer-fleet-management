@@ -20,14 +20,18 @@ export interface PlacedModel {
 
 /**
  * Every move of a print, ready to draw. Segment i runs from positions[6i..6i+2] to
- * positions[6i+3..6i+5] and is features[i], a ToolpathFeature. Layer n's segments start at
- * layerStarts[n] and sit at height layerZ[n].
+ * positions[6i+3..6i+5], is features[i], a ToolpathFeature, and is fed by extruders[i], counted
+ * from zero. Layer n's segments start at layerStarts[n], sit at height layerZ[n] and take
+ * layerSeconds[n] to print. Moves before the first layer, such as the opening travel, belong to no
+ * layer and count towards none.
  */
 export interface Toolpaths {
   positions: Float32Array;
   features: Uint8Array;
+  extruders: Uint8Array;
   layerStarts: Uint32Array;
   layerZ: Float32Array;
+  layerSeconds: Float32Array;
 }
 
 /** The same result whether the print was sliced here or arrived as G-code. */

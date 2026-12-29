@@ -16,8 +16,8 @@
     {
       "name": "extruder_idler_MK4S.gcode",
       "kind": "gcode",
-      "sizeBytes": 2470922,
-      "sha256": "710ac0eaa1760a8d1df6c814d86187cbb80b560109569183c66221bc27a70fda",
+      "sizeBytes": 2470899,
+      "sha256": "68c4f1f49cf4d3246987337520866d98be193982f23a57989796c8848bf36e44",
       "printer": "Original Prusa MK4S",
       "generator": "Cura_SteamEngine 5.13.0, the development server's slice profile, by packages/slicer/scripts/generate-test-gcode.ts"
     }

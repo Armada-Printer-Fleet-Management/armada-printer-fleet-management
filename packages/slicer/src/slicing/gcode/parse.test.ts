@@ -195,6 +195,95 @@ describe('edge cases', () => {
   });
 });
 
+describe('extruders, filament per line type and layer time', () => {
+  const parse = (lines: string[]) =>
+    parseGcodeText([lines.join('\n')], { segmentBudget: BUDGET });
+
+  const extruderFilament = (summary: SliceSummary) =>
+    summary.extruderStats.map((stat) => [
+      stat.extruder,
+      Math.round(stat.filamentMm * 1000) / 1000,
+    ]);
+
+  test('a tool change sends later filament and moves to the new extruder', async () => {
+    const { summary, toolpaths } = await parse([
+      'G90',
+      'M82',
+      'G92 E0',
+      'T0',
+      'G1 F600 X10 E2',
+      'T1',
+      'G1 X20 E5',
+    ]);
+
+    expect(extruderFilament(summary)).toEqual([
+      [0, 2],
+      [1, 3],
+    ]);
+    expect([...toolpaths.extruders]).toEqual([0, 1]);
+  });
+
+  test('a purge in place counts toward its line type, which moved nowhere', async () => {
+    const { summary } = await parse([
+      ';FLAVOR:Marlin',
+      ';Generated with Cura_SteamEngine 5.13.0',
+      'G90',
+      'M82',
+      'G92 E0',
+      ';LAYER:0',
+      ';TYPE:SKIRT',
+      'G1 F200 E3', // the purge: 3 mm without moving
+      ';TYPE:WALL-OUTER',
+      'G1 X10 E4',
+    ]);
+    const skirt = summary.featureStats.find(
+      (stat) => stat.feature === ToolpathFeature.SKIRT_BRIM,
+    );
+    const wall = summary.featureStats.find(
+      (stat) => stat.feature === ToolpathFeature.OUTER_WALL,
+    );
+
+    expect(skirt?.filamentMm).toBeCloseTo(3, 9);
+    expect(skirt?.distanceMm ?? 0).toBe(0);
+    expect(wall?.filamentMm).toBeCloseTo(1, 9);
+  });
+
+  test('each layer has its own seconds, and moves before the first layer belong to none', async () => {
+    const { summary, toolpaths } = await parse([
+      'G90',
+      'M82',
+      'G92 E0',
+      'G1 F600 X5', // 0.5 s, before any layer
+      'G1 Z0.2', // 0.02 s, still before any layer
+      'G1 X15 E1', // 1 s: starts layer 1
+      'G1 Z0.4', // 0.02 s travel on layer 1
+      'G1 X35 E2', // 2 s: starts layer 2
+    ]);
+
+    expect(toolpaths.layerSeconds).toHaveLength(2);
+    expect(toolpaths.layerSeconds[0]).toBeCloseTo(1.02, 5);
+    expect(toolpaths.layerSeconds[1]).toBeCloseTo(2, 5);
+    expect(seconds(summary)).toBeCloseTo(3.54, 5);
+  });
+
+  test.each(['T-1', 'T1.5', 'T256'])(
+    '%s cannot name an extruder and is ignored',
+    async (word) => {
+      const { summary, toolpaths } = await parse([
+        'G90',
+        'M82',
+        'G92 E0',
+        'T1',
+        word,
+        'G1 F600 X10 E1',
+      ]);
+
+      expect(extruderFilament(summary)).toEqual([[1, 1]]);
+      expect([...toolpaths.extruders]).toEqual([1]);
+    },
+  );
+});
+
 describe('the G-code test prints', () => {
   test.each([
     ['benchy-mk4s', '3DBenchy_MK4S.gcode'],

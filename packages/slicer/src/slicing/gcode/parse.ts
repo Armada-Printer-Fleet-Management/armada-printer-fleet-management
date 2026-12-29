@@ -23,15 +23,19 @@
  *                                     └── not ────────▶ feature = TRAVEL
  *                                     │
  *                                     ▼
- *                     ToolpathBuilder.add(from, to, feature)   (stops at the segment budget)
- *                     distance and time per feature            (time = length ÷ feed rate)
+ *                     ToolpathBuilder.add(from, to, feature, extruder, seconds)
+ *                                                    (stops at the segment budget)
+ *                     distance and time per feature  (time = length ÷ feed rate)
+ *                     filament per feature and extruder (T<n> selects the extruder)
  *        │
  *        ▼
  *   finish ──▶ Toolpaths: typed arrays, drawn in the browser, never sent anywhere
  *          └─▶ SliceSummary: layer count, print time (the header's if stated, else the
- *              estimate), filament, bounds of extruded moves, per-feature totals
+ *              estimate), filament, bounds of extruded moves, per-feature and
+ *              per-extruder totals
  * Reference: https://reprap.org/wiki/G-code for the G-code commands.
  */
+import { SECONDS_PER_MINUTE } from '@armada/ui-kit/format';
 import { create } from '@bufbuild/protobuf';
 import { DurationSchema } from '@bufbuild/protobuf/wkt';
 import {
@@ -39,6 +43,7 @@ import {
   Vector3MmSchema,
 } from '../../gen/print_preparation/v1/geometry_pb';
 import {
+  ExtruderStatSchema,
   FeatureStatSchema,
   type SliceSummary,
   SliceSummarySchema,
@@ -65,11 +70,12 @@ export interface ParseOptions {
 const HEADER_LINES = 300;
 const MM_PER_INCH = 25.4;
 const DEFAULT_FEED_MM_PER_MIN = 1500;
-const SECONDS_PER_MINUTE = 60;
 /** One G-code word: a letter, then a signed number such as 10, -0.5 or .25. */
 const WORD = /([A-Z])\s*([+-]?(?:\d+\.?\d*|\.\d+))/g;
 // Z moves smaller than this are noise, not a new layer.
 const LAYER_EPSILON_MM = 1e-4;
+// Extruders are stored one byte each in the toolpaths.
+const MAX_EXTRUDER = 255;
 
 type Vector = [number, number, number];
 
@@ -131,12 +137,15 @@ class GcodeState {
   private layerPending = false;
   private lastLayerZ = -Infinity;
   private moves = 0;
+  private tool = 0;
 
   private filamentMm = 0;
   private readonly min: Vector = [Infinity, Infinity, Infinity];
   private readonly max: Vector = [-Infinity, -Infinity, -Infinity];
   private readonly distance = new Map<ToolpathFeature, number>();
   private readonly seconds = new Map<ToolpathFeature, number>();
+  private readonly featureFilament = new Map<ToolpathFeature, number>();
+  private readonly toolFilament = new Map<number, number>();
 
   constructor(segmentBudget: number) {
     this.builder = new ToolpathBuilder(segmentBudget);
@@ -163,6 +172,10 @@ class GcodeState {
       ([, letter = '', number = '']) => ({ letter, number: Number(number) }),
     );
     if (first === undefined) {
+      return;
+    }
+    if (first.letter === 'T') {
+      this.selectTool(first.number);
       return;
     }
     const command = `${first.letter}${first.number}`;
@@ -242,14 +255,22 @@ class GcodeState {
               }),
             })
           : undefined,
-        featureStats: [...this.distance.entries()].map(
-          ([feature, distanceMm]) =>
-            create(FeatureStatSchema, {
-              feature,
-              distanceMm,
-              time: duration(this.seconds.get(feature) ?? 0),
-            }),
+        // A feature may use filament without moving, such as a purge in place.
+        featureStats: [
+          ...new Set([...this.distance.keys(), ...this.featureFilament.keys()]),
+        ].map((feature) =>
+          create(FeatureStatSchema, {
+            feature,
+            distanceMm: this.distance.get(feature) ?? 0,
+            time: duration(this.seconds.get(feature) ?? 0),
+            filamentMm: this.featureFilament.get(feature) ?? 0,
+          }),
         ),
+        extruderStats: [...this.toolFilament.entries()]
+          .sort(([a], [b]) => a - b)
+          .map(([extruder, filamentMm]) =>
+            create(ExtruderStatSchema, { extruder, filamentMm }),
+          ),
       }),
     };
   }
@@ -285,7 +306,7 @@ class GcodeState {
       extruded = next - this.extruder;
       this.extruder = next;
       if (next > this.extruderPeak) {
-        this.filamentMm += next - this.extruderPeak;
+        this.addFilament(next - this.extruderPeak);
         this.extruderPeak = next;
       }
     }
@@ -316,10 +337,30 @@ class GcodeState {
       }
     }
     const feature = extruding ? this.feature : ToolpathFeature.TRAVEL;
-    this.builder.add(from, to, feature);
-    this.distance.set(feature, (this.distance.get(feature) ?? 0) + length);
     const seconds = length / (this.feedMmPerMin / SECONDS_PER_MINUTE);
+    this.builder.add(from, to, feature, this.tool, seconds);
+    this.distance.set(feature, (this.distance.get(feature) ?? 0) + length);
     this.seconds.set(feature, (this.seconds.get(feature) ?? 0) + seconds);
+  }
+
+  // Filament goes to the feature and extruder in use, so each total sums to the print's.
+  private addFilament(mm: number): void {
+    this.filamentMm += mm;
+    this.featureFilament.set(
+      this.feature,
+      (this.featureFilament.get(this.feature) ?? 0) + mm,
+    );
+    this.toolFilament.set(
+      this.tool,
+      (this.toolFilament.get(this.tool) ?? 0) + mm,
+    );
+  }
+
+  private selectTool(number: number): void {
+    // A T number that cannot name a stored extruder, such as T1.5 or T300, is ignored.
+    if (Number.isInteger(number) && number >= 0 && number <= MAX_EXTRUDER) {
+      this.tool = number;
+    }
   }
 
   private startLayerIfNeeded(z: number): void {

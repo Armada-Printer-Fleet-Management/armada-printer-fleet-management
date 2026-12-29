@@ -1,8 +1,8 @@
 {
   "slicer": "Cura_SteamEngine 5.13.0",
   "layerCount": 298,
-  "printTime": "7236.617404765s",
-  "filamentLengthMm": 4986.124349999953,
+  "printTime": "7236.618221256s",
+  "filamentLengthMm": 4986.125239999965,
   "bounds": {
     "min": {
       "x": 106.4,
@@ -18,33 +18,48 @@
   "featureStats": [
     {
       "feature": "TOOLPATH_FEATURE_TRAVEL",
-      "distanceMm": 75119.26611240584,
-      "time": "645.935081825s"
+      "distanceMm": 75119.17599120572,
+      "time": "645.934330815s"
     },
     {
       "feature": "TOOLPATH_FEATURE_SKIRT_BRIM",
       "distanceMm": 510.7301569061299,
-      "time": "17.024338564s"
+      "time": "17.024338564s",
+      "filamentMm": 17.028760000000002
     },
     {
       "feature": "TOOLPATH_FEATURE_INNER_WALL",
-      "distanceMm": 55156.88704953976,
-      "time": "923.108337782s"
+      "distanceMm": 55156.88752144622,
+      "time": "923.108345647s",
+      "filamentMm": 922.7893899999968
     },
     {
       "feature": "TOOLPATH_FEATURE_OUTER_WALL",
-      "distanceMm": 56445.75231334031,
-      "time": "1881.970340872s"
+      "distanceMm": 56445.75224734948,
+      "time": "1881.970338673s",
+      "filamentMm": 944.0536699999949
     },
     {
       "feature": "TOOLPATH_FEATURE_SKIN",
-      "distanceMm": 36163.08443170413,
-      "time": "1217.459860560s"
+      "distanceMm": 36163.20256436657,
+      "time": "1217.461222037s",
+      "filamentMm": 650.8630100000032
     },
     {
       "feature": "TOOLPATH_FEATURE_INFILL",
-      "distanceMm": 147913.828328288,
-      "time": "2551.119445163s"
+      "distanceMm": 147913.84034919424,
+      "time": "2551.119645521s",
+      "filamentMm": 2448.3904100000013
+    },
+    {
+      "feature": "TOOLPATH_FEATURE_EXTRUSION_UNKNOWN",
+      "time": "0s",
+      "filamentMm": 3
+    }
+  ],
+  "extruderStats": [
+    {
+      "filamentMm": 4986.125239999965
     }
   ]
 }
