@@ -63,6 +63,8 @@ const sizes = [
 const SLOW_FILE_SETTLE_MS = 3000;
 // A few wheel notches: enough to change the view visibly.
 const ZOOM_IN_PX = 600;
+// Finding the Benchy's edges takes a CI runner several seconds.
+const EDGES_TIMEOUT_MS = 30_000;
 
 // Reports every problem in a state, not only the first.
 const expectEach = expect.configure({ soft: true });
@@ -92,6 +94,10 @@ async function chooseFile(
 
 /** The view once it stops changing: a model is drawn a frame or two after it opens. */
 async function settledView(view: Locator): Promise<Buffer> {
+  // The model's edge lines arrive from a worker after the model itself.
+  await expect(view).not.toHaveAttribute('aria-busy', 'true', {
+    timeout: EDGES_TIMEOUT_MS,
+  });
   let previous: Buffer = Buffer.alloc(0);
   let current: Buffer = Buffer.alloc(0);
   await expect
