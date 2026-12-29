@@ -1,6 +1,6 @@
 import pytest
 
-from core_domain.auth import Session
+from core_domain.auth import Session, UserRole
 from core_domain.auth.entities import MAX_NAME_LENGTH
 from core_domain.ddd import RuleViolation
 
@@ -14,8 +14,9 @@ def from_provider(
     email: str = "operator@example.com",
     first_name: str = "First",
     last_name: str = "Last",
+    roles: frozenset[UserRole] = frozenset(),
 ) -> Session:
-    return Session.from_provider(issuer, provider_session, email, first_name, last_name)
+    return Session.from_provider(issuer, provider_session, email, first_name, last_name, roles)
 
 
 # The ID, from the provider's session
@@ -65,4 +66,17 @@ def test_empty_names_are_allowed() -> None:
 @pytest.mark.parametrize("name", ["first_name", "last_name"])
 def test_a_name_over_the_length_limit_is_refused(name: str) -> None:
     with pytest.raises(RuleViolation):
-        from_provider(**{name: "x" * (MAX_NAME_LENGTH + 1)})
+        too_long = "x" * (MAX_NAME_LENGTH + 1)
+        if name == "first_name":
+            from_provider(first_name=too_long)
+        else:
+            from_provider(last_name=too_long)
+
+
+# Roles
+
+
+def test_the_roles_the_provider_granted_are_kept() -> None:
+    roles = frozenset({UserRole.ADMIN, UserRole.STAFF})
+
+    assert from_provider(roles=roles).roles == roles

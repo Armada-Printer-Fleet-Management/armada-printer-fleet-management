@@ -14,6 +14,8 @@ DEV_SERVER_URL = "http://localhost:8000/api"
 DEV_AUTH_ISSUER = "http://localhost:5174/auth/realms/armada"
 # The desktop's client in infra/deploy/armada-realm.json.
 DEFAULT_AUTH_CLIENT_ID = "armada-desktop"
+# Where the access token lists the operator's roles. The application server reads the same claim.
+DEFAULT_AUTH_ROLES_CLAIM = "realm_access.roles"
 
 
 class InvalidSettings(Exception):
@@ -26,10 +28,14 @@ class DesktopSettings:
     server_url: str
     auth_issuer: str
     auth_client_id: str
+    auth_roles_claim: str
 
 
 def settings_template(
-    server_url: str, auth_issuer: str = "", auth_client_id: str = DEFAULT_AUTH_CLIENT_ID
+    server_url: str,
+    auth_issuer: str = "",
+    auth_client_id: str = DEFAULT_AUTH_CLIENT_ID,
+    auth_roles_claim: str = DEFAULT_AUTH_ROLES_CLAIM,
 ) -> str:
     # A JSON string is a valid YAML double-quoted scalar, so any URL is escaped correctly.
     return f"""\
@@ -46,6 +52,10 @@ auth_issuer: {json.dumps(auth_issuer)}
 
 # This app's client ID at the sign-in provider.
 auth_client_id: {json.dumps(auth_client_id)}
+
+# Where the access token lists your roles, as a dotted path. It only decides what the app shows;
+# the server checks your roles on every call.
+auth_roles_claim: {json.dumps(auth_roles_claim)}
 """
 
 
@@ -77,6 +87,7 @@ def load_settings(
         server_url=_text(path, values, "server_url", ""),
         auth_issuer=_text(path, values, "auth_issuer", default_auth_issuer),
         auth_client_id=_text(path, values, "auth_client_id", default_auth_client_id),
+        auth_roles_claim=_text(path, values, "auth_roles_claim", DEFAULT_AUTH_ROLES_CLAIM),
     )
 
 

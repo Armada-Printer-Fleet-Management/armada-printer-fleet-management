@@ -1,8 +1,7 @@
 import type { SignInStatus } from '@armada/ui-kit';
 import { useRef, useState } from 'react';
 
-import { signIn } from '../ipc/session';
-import { announceSessionChanged } from './session-events';
+import { useSession } from './session-context';
 
 export interface SignInState {
   status: SignInStatus;
@@ -19,6 +18,7 @@ export const desktopSignInWording = {
 // Runs the browser sign-in. Calling start() again restarts it, and the earlier attempt's result
 // is ignored, so only the latest one may change the screen.
 export function useSignIn(onSignedIn: () => void) {
+  const { signIn } = useSession();
   const [state, setState] = useState<SignInState>({ status: 'idle' });
   const attempt = useRef(0);
 
@@ -29,7 +29,6 @@ export function useSignIn(onSignedIn: () => void) {
       .then(() => {
         if (current !== attempt.current) return;
         setState({ status: 'idle' });
-        announceSessionChanged();
         onSignedIn();
       })
       .catch((error: unknown) => {

@@ -48,7 +48,9 @@ def build_ipc() -> Ipc:
         default_server_url=DEV_SERVER_URL if Environment.is_dev else "",
         default_auth_issuer=DEV_AUTH_ISSUER if Environment.is_dev else "",
     )
-    sessions = OidcSessions(settings.auth_issuer, settings.auth_client_id, settings_path)
+    sessions = OidcSessions(
+        settings.auth_issuer, settings.auth_client_id, settings.auth_roles_claim, settings_path
+    )
     server = ApplicationServerConnection(
         settings.server_url, settings_path, access_token=sessions.access_token
     )

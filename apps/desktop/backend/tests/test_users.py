@@ -8,13 +8,18 @@ import pytest
 from connectrpc.code import Code
 from connectrpc.errors import ConnectError
 from core_domain.auth import User, UserRole, UserStatus
-from core_domain.ddd import EntityNotFound, Unavailable
+from core_domain.ddd import EntityNotFound, RuleViolation, Unavailable
 from core_domain.ids import UserId
+from proto_utils import message_to_dict
 from proto_utils.gen.common.v1.page_pb2 import PageResponse
-from proto_utils.gen.server.v1.user_service_pb2 import GetUserResponse, ListUsersResponse
+from proto_utils.gen.server.v1.user_service_pb2 import (
+    GetUserResponse,
+    ListUsersResponse,
+    TransitionUserRoleResponse,
+)
 from proto_utils.mappers import UserMapper
 
-from armada_domains.auth.errors import SignInRequired
+from armada_domains.auth.errors import PermissionDenied, SignInRequired
 from armada_domains.auth.service import UserService
 from armada_infrastructure.application_server.user import ApplicationServerUsers
 from armada_ipc.user import UserIpc
@@ -107,3 +112,85 @@ def test_ipc_lets_sign_in_required_reach_the_frontend() -> None:
 
     with pytest.raises(SignInRequired):
         UserIpc(service).list_users({"page": {"pageSize": 10}})
+
+
+# Changing a role
+
+
+EXPIRY = datetime(2026, 12, 31, 23, 59, 59, tzinfo=UTC)
+
+
+def test_change_role_to_guest_sends_the_expiry_and_returns_the_servers_user(
+    client: MagicMock, users: ApplicationServerUsers
+) -> None:
+    client.transition_user_role.return_value = TransitionUserRoleResponse(
+        user=UserMapper().to_proto(OTHER)
+    )
+
+    changed = users.request_change_role(KNOWN.id, UserRole.GUEST, EXPIRY)
+
+    assert vars(changed) == vars(OTHER)
+    request = client.transition_user_role.call_args.args[0]
+    assert request.user_id.value == str(KNOWN.id)
+    assert request.WhichOneof("action") == "make_guest"
+    assert request.make_guest.expires_at.ToDatetime(UTC) == EXPIRY
+
+
+@pytest.mark.parametrize(
+    ("role", "action"),
+    [
+        (UserRole.STUDENT, "make_student"),
+        (UserRole.STAFF, "make_staff"),
+        (UserRole.ADMIN, "make_admin"),
+    ],
+)
+def test_change_role_sends_the_action_for_each_role(
+    client: MagicMock, users: ApplicationServerUsers, role: UserRole, action: str
+) -> None:
+    client.transition_user_role.return_value = TransitionUserRoleResponse(
+        user=UserMapper().to_proto(KNOWN)
+    )
+
+    users.request_change_role(KNOWN.id, role, None)
+
+    assert client.transition_user_role.call_args.args[0].WhichOneof("action") == action
+
+
+def test_change_role_turns_permission_denied_into_permission_denied(
+    client: MagicMock, users: ApplicationServerUsers
+) -> None:
+    client.transition_user_role.side_effect = ConnectError(Code.PERMISSION_DENIED, "admins only")
+
+    with pytest.raises(PermissionDenied):
+        users.request_change_role(KNOWN.id, UserRole.ADMIN, None)
+
+
+def test_change_role_turns_a_refused_rule_into_rule_violation(
+    client: MagicMock, users: ApplicationServerUsers
+) -> None:
+    client.transition_user_role.side_effect = ConnectError(
+        Code.FAILED_PRECONDITION, "This user is already a STAFF user"
+    )
+
+    with pytest.raises(RuleViolation, match="already a STAFF user"):
+        users.request_change_role(KNOWN.id, UserRole.STAFF, None)
+
+
+def test_ipc_reads_the_guest_action_and_returns_the_changed_user() -> None:
+    service = create_autospec(UserService, instance=True)
+    service.change_role.return_value = OTHER
+
+    reply = UserIpc(service).transition_user_role(
+        {"userId": {"value": str(KNOWN.id)}, "makeGuest": {"expiresAt": "2026-12-31T23:59:59Z"}}
+    )
+
+    service.change_role.assert_called_once_with(KNOWN.id, UserRole.GUEST, EXPIRY)
+    assert reply == message_to_dict(TransitionUserRoleResponse(user=UserMapper().to_proto(OTHER)))
+
+
+def test_ipc_refuses_a_request_without_an_action() -> None:
+    service = create_autospec(UserService, instance=True)
+
+    with pytest.raises(ValueError, match="action must be set"):
+        UserIpc(service).transition_user_role({"userId": {"value": str(KNOWN.id)}})
+    service.change_role.assert_not_called()

@@ -1,4 +1,6 @@
-from core_domain.auth import Session, User
+from datetime import datetime
+
+from core_domain.auth import Session, User, UserRole
 from core_domain.ddd import Page, Service
 from core_domain.ids import UserId
 
@@ -22,3 +24,6 @@ class UserService(Service[UserRepository]):
 
     def page(self, page_size: int, page_token: str) -> Page[User]:
         return self._repository.page(page_size, page_token)
+
+    def change_role(self, user_id: UserId, role: UserRole, expires_at: datetime | None) -> User:
+        return self._repository.request_change_role(user_id, role, expires_at)

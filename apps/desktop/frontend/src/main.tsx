@@ -1,4 +1,8 @@
-import { type ThemePreference, ThemeProvider } from '@armada/ui-kit';
+import {
+  type ThemePreference,
+  ThemeProvider,
+  ToastProvider,
+} from '@armada/ui-kit';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrandSetupGate } from './components/BrandSetupGate';
@@ -8,6 +12,7 @@ import {
   refreshBrandStylesheet,
 } from './ipc/brand-stylesheet';
 import { AgreementGate } from './legal/AgreementGate';
+import { SessionProvider } from './lib/session-context';
 import { applyBrandAtStartup } from './lib/brand-stylesheet';
 import { setThemePreference, themePreference } from './lib/theme-preference';
 import './index.css';
@@ -25,11 +30,15 @@ const render = (
         initialPreference={initialPreference}
         onPreferenceChange={setThemePreference}
       >
-        <BrandSetupGate setup={brandSetup}>
-          <AgreementGate>
-            <DesktopRouter />
-          </AgreementGate>
-        </BrandSetupGate>
+        <ToastProvider>
+          <BrandSetupGate setup={brandSetup}>
+            <SessionProvider>
+              <AgreementGate>
+                <DesktopRouter />
+              </AgreementGate>
+            </SessionProvider>
+          </BrandSetupGate>
+        </ToastProvider>
       </ThemeProvider>
     </StrictMode>,
   );
