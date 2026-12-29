@@ -4,7 +4,7 @@ import { timestampDate } from '@bufbuild/protobuf/wkt';
 import { useInfiniteQuery } from '@tanstack/react-query';
 
 import { apiClient } from './api';
-import { useAuth } from './auth-context';
+import { useSession } from './session-context';
 import { type PrintJobTab, TAB_STATUSES } from './print-job-status';
 
 /** One job as the My prints page shows it. */
@@ -52,7 +52,7 @@ function toPage(response: ListPrintJobsResponse): PrintJobPage {
 
 /** The signed-in user's own jobs in one tab, a server page per page of the list. */
 export function useMyPrintJobs(tab: PrintJobTab, pageSize: number) {
-  const { user, loading } = useAuth();
+  const { session: user, loading } = useSession();
   return useInfiniteQuery({
     // The user's subject keeps one user's jobs from ever showing for another.
     queryKey: [...PRINT_JOBS_KEY, user?.profile.sub, tab, pageSize],

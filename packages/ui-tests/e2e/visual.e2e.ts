@@ -10,7 +10,7 @@ import {
   tabThrough,
   themes,
 } from '../src';
-import { kitchenSinkStates } from './kitchen-sink-states';
+import { kitchenSinkStates, openKitchenSinkState } from './kitchen-sink-states';
 
 // A common laptop window, and a common phone (390 by 844 CSS pixels) as the narrowest likely.
 const widths = [
@@ -22,7 +22,7 @@ for (const theme of themes) {
   test.describe(`${theme} theme`, () => {
     for (const state of kitchenSinkStates) {
       test(`${state.name} draws only theme colours`, async ({ page }) => {
-        await openPage(page, state.path, theme);
+        await openKitchenSinkState(page, state, theme);
         await expect
           .poll(() => nonTokenColours(page, colourTokenNames()))
           .toEqual([]);
@@ -30,7 +30,7 @@ for (const theme of themes) {
 
       test(`${state.name} loads without errors`, async ({ page }) => {
         const errors = await pageErrors(page, () =>
-          openPage(page, state.path, theme),
+          openKitchenSinkState(page, state, theme),
         );
         expect(errors).toEqual([]);
       });

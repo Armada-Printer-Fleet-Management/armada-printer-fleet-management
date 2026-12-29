@@ -1,4 +1,8 @@
-import { isThemePreference, ThemeProvider } from '@armada/ui-kit';
+import {
+  isThemePreference,
+  ThemeProvider,
+  ToastProvider,
+} from '@armada/ui-kit';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
@@ -18,7 +22,10 @@ createRoot(container).render(
     <ThemeProvider
       initialPreference={isThemePreference(theme) ? theme : 'system'}
     >
-      <KitchenSink dialog={params.get('dialog')} />
+      {/* Messages stay until dismissed, so browser checks see them however long they take. */}
+      <ToastProvider duration={Infinity}>
+        <KitchenSink dialog={params.get('dialog')} />
+      </ToastProvider>
     </ThemeProvider>
   </StrictMode>,
 );

@@ -11,7 +11,7 @@ import { useState } from 'react';
 import { useOutletContext } from 'react-router';
 
 import { PrintJobCard, PrintJobCardSkeleton } from '../components/PrintJobCard';
-import { useAuth } from '../lib/auth-context';
+import { useSession } from '../lib/session-context';
 import type { PrintJobTab } from '../lib/print-job-status';
 import { useMyPrintJobs } from '../lib/print-jobs';
 import { routePaths } from '../routes';
@@ -41,7 +41,7 @@ const SECONDARY =
   'border border-border enabled:hover:border-primary enabled:hover:text-primary';
 
 export function MyPrintsPage() {
-  const { user, loading: authLoading, signIn } = useAuth();
+  const { session: user, loading: authLoading, signIn } = useSession();
   const layout = useOutletContext<LayoutContext | undefined>();
   const [tab, setTab] = useState<PrintJobTab>('active');
   const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);

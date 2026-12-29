@@ -12,7 +12,7 @@ import { bundledPrint, samplePrintUrl } from '@armada/sample-prints';
 import { tempSlicerActions, type TempPrinterType } from '@armada/slicer/temp';
 import { loadSlicerEngine, slicerEngineUrl } from '@armada/slicer-engine';
 import { PrintJobStatus } from '@armada/api-client/gen/print_job/v1/print_job_pb';
-import { useAuth } from '../lib/auth-context';
+import { useSession } from '../lib/session-context';
 
 type ApiClient = ReturnType<typeof createApiClient>;
 
@@ -34,7 +34,7 @@ export function TempVerticalSlice({
   slicerConfiguration,
 }: Pick<ApiClient, 'printJobs' | 'printers' | 'slicerConfiguration'>) {
   const [printerTypes, setPrinterTypes] = React.useState<PrinterType[]>([]);
-  const { user } = useAuth();
+  const { session: user } = useSession();
   const signedInAs = user
     ? { name: user.profile.name, subject: user.profile.sub }
     : 'nobody: sign in first';

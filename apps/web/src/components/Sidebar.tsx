@@ -13,7 +13,7 @@ import {
 import { type ComponentType, useEffect, useState } from 'react';
 import { NavLink } from 'react-router';
 
-import { useAuth } from '../lib/auth-context';
+import { useSession } from '../lib/session-context';
 import { devToolsEnabled } from '../lib/dev-tools';
 import { navRoutes, routePaths } from '../routes';
 
@@ -72,7 +72,7 @@ function SidebarLink({ path, label, icon: Icon, className }: SidebarLinkProps) {
 }
 
 function AccountItem() {
-  const { user, loading, signIn, signOut } = useAuth();
+  const { session: user, loading, signIn, signOut } = useSession();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
 

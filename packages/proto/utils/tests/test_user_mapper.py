@@ -5,7 +5,8 @@ from core_domain.auth import User, UserRole, UserStatus
 from core_domain.ids import UserId
 
 from proto_utils.gen.auth.v1 import user_pb2
-from proto_utils.mappers import UserMapper
+from proto_utils.gen.server.v1.user_service_pb2 import TransitionUserRoleRequest
+from proto_utils.mappers import RoleChange, UserMapper
 
 TIME = datetime(2026, 10, 1, 9, 0, tzinfo=UTC)
 LATER = datetime(2026, 10, 2, 9, 0, tzinfo=UTC)
@@ -98,3 +99,30 @@ def test_to_entity_rejects_an_unspecified_status() -> None:
     message.status = user_pb2.USER_STATUS_UNSPECIFIED
     with pytest.raises(ValueError):
         UserMapper().to_entity(message)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        RoleChange(UserRole.GUEST, LATER),
+        RoleChange(UserRole.STUDENT),
+        RoleChange(UserRole.STAFF),
+        RoleChange(UserRole.ADMIN),
+    ],
+    ids=["guest", "student", "staff", "admin"],
+)
+def test_a_role_change_survives_the_round_trip(change: RoleChange) -> None:
+    request = TransitionUserRoleRequest()
+
+    UserMapper.role_change_to_proto(change, request)
+
+    assert UserMapper.role_change_from_proto(request) == change
+
+
+def test_a_guest_without_an_expiry_is_sent_and_read_back_without_one() -> None:
+    request = TransitionUserRoleRequest()
+
+    UserMapper.role_change_to_proto(RoleChange(UserRole.GUEST), request)
+
+    assert request.WhichOneof("action") == "make_guest"
+    assert UserMapper.role_change_from_proto(request) == RoleChange(UserRole.GUEST, None)

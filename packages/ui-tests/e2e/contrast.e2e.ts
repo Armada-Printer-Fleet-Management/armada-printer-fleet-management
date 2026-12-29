@@ -7,7 +7,7 @@ import {
   tabThrough,
   themes,
 } from '../src';
-import { kitchenSinkStates } from './kitchen-sink-states';
+import { kitchenSinkStates, openKitchenSinkState } from './kitchen-sink-states';
 
 // check_ui_theme.py checks every token pair before anything is drawn; these check what the
 // browser actually draws, including states the tokens alone cannot show.
@@ -15,7 +15,7 @@ for (const theme of themes) {
   test.describe(`${theme} theme`, () => {
     for (const state of kitchenSinkStates) {
       test(`${state.name} meets WCAG A and AA`, async ({ page }) => {
-        await openPage(page, state.path, theme);
+        await openKitchenSinkState(page, state, theme);
         await expectWcagAA(page);
       });
     }

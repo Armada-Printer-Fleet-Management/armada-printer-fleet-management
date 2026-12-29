@@ -7,9 +7,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { Sidebar } from './Sidebar';
 
-vi.mock('../lib/auth-context', () => ({
-  useAuth: () => ({
-    user: null,
+vi.mock('../lib/session-context', () => ({
+  useSession: () => ({
+    session: null,
     loading: false,
     signIn: () => Promise.resolve(),
     signOut: () => Promise.resolve(),
