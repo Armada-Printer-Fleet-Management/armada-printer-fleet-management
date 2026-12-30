@@ -9,7 +9,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from api.common.consts import API_PREFIX
+from api.infrastructure.dev_data import STUB_STAFF_ID
 from tests.rpc import Json, post
+from tests.sign_in import seeded_user, sign_in
 
 _USERS = f"{API_PREFIX}/server.v1.UserService"
 
@@ -58,6 +60,12 @@ def keycloak_users(stack_environment: dict[str, str]) -> Iterator[KeycloakUsers]
     users.close()
 
 
+@pytest.fixture
+def staff_client(app_client: TestClient) -> TestClient:
+    """The app signed in as the seeded staff member, who may get any user."""
+    return sign_in(app_client, seeded_user(STUB_STAFF_ID).identity_provider_ref)
+
+
 def new_user(role: str = "USER_ROLE_STAFF") -> Json:
     return {
         "email": f"user-{uuid4().hex[:12]}@example.com",
@@ -88,12 +96,12 @@ def test_rpc_is_mounted_on_the_app(
 
 
 def test_a_created_user_is_stored_and_has_a_keycloak_account_with_its_role(
-    app_client: TestClient, keycloak_users: KeycloakUsers
+    staff_client: TestClient, keycloak_users: KeycloakUsers
 ) -> None:
     request = new_user()
 
-    created = post(app_client, f"{_USERS}/CreateUser", request)["user"]
-    fetched = post(app_client, f"{_USERS}/GetUser", {"userId": created["id"]})["user"]
+    created = post(staff_client, f"{_USERS}/CreateUser", request)["user"]
+    fetched = post(staff_client, f"{_USERS}/GetUser", {"userId": created["id"]})["user"]
 
     assert fetched == created
     [account] = keycloak_users.with_email(request["email"])
@@ -102,13 +110,15 @@ def test_a_created_user_is_stored_and_has_a_keycloak_account_with_its_role(
 
 
 def test_a_created_user_is_found_by_its_keycloak_subject(
-    app_client: TestClient, keycloak_users: KeycloakUsers
+    staff_client: TestClient, keycloak_users: KeycloakUsers
 ) -> None:
     request = new_user()
-    created = post(app_client, f"{_USERS}/CreateUser", request)["user"]
+    created = post(staff_client, f"{_USERS}/CreateUser", request)["user"]
     [account] = keycloak_users.with_email(request["email"])
 
-    fetched = post(app_client, f"{_USERS}/GetUser", {"identityProviderRef": account["id"]})["user"]
+    fetched = post(staff_client, f"{_USERS}/GetUser", {"identityProviderRef": account["id"]})[
+        "user"
+    ]
 
     assert fetched == created
 
@@ -164,15 +174,15 @@ def _change_role(client: TestClient, user_id: Json, action: str, expect: int = 2
 
 
 def test_a_role_change_is_stored_and_swaps_the_keycloak_role(
-    app_client: TestClient, keycloak_users: KeycloakUsers
+    staff_client: TestClient, keycloak_users: KeycloakUsers
 ) -> None:
     request = new_user("USER_ROLE_STUDENT")
-    created = post(app_client, f"{_USERS}/CreateUser", request)["user"]
+    created = post(staff_client, f"{_USERS}/CreateUser", request)["user"]
     [account] = keycloak_users.with_email(request["email"])
     roles_before = keycloak_users.realm_roles(account["id"])
 
-    changed = _change_role(app_client, created["id"], "makeStaff")["user"]
-    fetched = post(app_client, f"{_USERS}/GetUser", {"userId": created["id"]})["user"]
+    changed = _change_role(staff_client, created["id"], "makeStaff")["user"]
+    fetched = post(staff_client, f"{_USERS}/GetUser", {"userId": created["id"]})["user"]
 
     assert changed["role"] == fetched["role"] == "USER_ROLE_STAFF"
     # The default roles Keycloak gives every account are kept; only the student role is swapped.
@@ -210,17 +220,16 @@ def test_extending_a_guests_expiry_keeps_their_keycloak_role(
     assert "guest" in keycloak_users.realm_roles(account["id"])
 
 
-def _update(client: TestClient, user_id: Json, fields: Json, expect: int = 200) -> Json:
-    return post(client, f"{_USERS}/UpdateUser", {"userId": user_id, **fields}, expect)
-
-
-def test_a_name_change_is_stored_and_reaches_keycloak_keeping_the_email(
+def test_a_users_own_name_change_is_stored_and_reaches_keycloak_keeping_the_email(
     app_client: TestClient, keycloak_users: KeycloakUsers
 ) -> None:
     request = new_user()
     created = post(app_client, f"{_USERS}/CreateUser", request)["user"]
+    [account] = keycloak_users.with_email(request["email"])
+    sign_in(app_client, account["id"])
 
-    updated = _update(app_client, created["id"], {"firstName": "New", "lastName": "Name"})["user"]
+    names = {"firstName": "New", "lastName": "Name"}
+    updated = post(app_client, f"{_USERS}/UpdateUser", names)["user"]
     fetched = post(app_client, f"{_USERS}/GetUser", {"userId": created["id"]})["user"]
 
     assert updated == fetched
@@ -235,9 +244,3 @@ def test_a_name_change_is_stored_and_reaches_keycloak_keeping_the_email(
         "New",
         "Name",
     )
-
-
-def test_updating_an_unknown_user_is_not_found(app_client: TestClient) -> None:
-    body = _update(app_client, {"value": str(uuid4())}, {"firstName": "New"}, 404)
-
-    assert body["code"] == "not_found"

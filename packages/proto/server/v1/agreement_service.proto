@@ -15,7 +15,7 @@ service AgreementService {
   rpc ListOutstandingLegalDocuments(ListOutstandingLegalDocumentsRequest) returns (ListOutstandingLegalDocumentsResponse);
   // Records that the caller accepted the current version of a document.
   rpc AcceptAgreement(AcceptAgreementRequest) returns (AcceptAgreementResponse);
-  // Gets one agreement.
+  // Gets one of the caller's own agreements.
   rpc GetAgreement(GetAgreementRequest) returns (GetAgreementResponse);
 }
 

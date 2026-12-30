@@ -3,40 +3,28 @@ from datetime import UTC, datetime
 
 import pytest
 from core_domain.auth import User
-from core_domain.ids import UserId
+from core_domain.ids import AgreementId, UserId
 from fastapi.testclient import TestClient
+from google.protobuf.json_format import MessageToDict
+from organization_info import read
+from proto_utils.gen.organization.v1 import organization_info_pb2
 
-from api.common.authentication import Caller, Role
 from api.common.consts import API_PREFIX
-from api.infrastructure.dev_data import STUB_STAFF_ID, STUB_STUDENT_ID, stub_users
+from api.infrastructure.dev_data import (
+    STUB_ADMIN_ID,
+    STUB_STAFF_ID,
+    STUB_STUDENT_ID,
+    stub_users,
+)
 from api.infrastructure.user_memory import InMemoryUserRepository
-from api.services.request_user import user_resolver
-from tests.fake_app import FakeApp, FakeServices, fake_services
+from tests.fake_app import FakeApp, fake_services
 from tests.rpc import Json, id_json, post
+from tests.sign_in import resolving_app, seeded_user, sign_in
 
 SERVICE = f"{API_PREFIX}/server.v1.AgreementService"
 TERMS = "LEGAL_DOCUMENT_KIND_TERMS_OF_SERVICE"
 PRIVACY = "LEGAL_DOCUMENT_KIND_PRIVACY_POLICY"
 LATER = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
-
-
-# Each test's bearer token is the identity provider subject it signs in as.
-async def _token_is_subject(token: str) -> Caller:
-    return Caller(token, frozenset({Role.STUDENT}))
-
-
-def _seeded(user_id: UserId) -> User:
-    return next(user for user in stub_users() if user.id == user_id)
-
-
-def sign_in(client: TestClient, subject: str) -> TestClient:
-    client.headers["Authorization"] = f"Bearer {subject}"
-    return client
-
-
-def resolving_app(fake_app: FakeApp, fakes: FakeServices) -> TestClient:
-    """The app over fakes, finding each request's user from its token as production does."""
-    return fake_app(fakes, verify=_token_is_subject, caller=user_resolver(fakes.services.users))
 
 
 @pytest.fixture
@@ -48,7 +36,7 @@ def app(fake_app: FakeApp) -> TestClient:
 @pytest.fixture
 def student(app: TestClient) -> TestClient:
     """The app with every request signed in as the seeded student."""
-    return sign_in(app, _seeded(STUB_STUDENT_ID).identity_provider_ref)
+    return sign_in(app, seeded_user(STUB_STUDENT_ID).identity_provider_ref)
 
 
 def outstanding(client: TestClient) -> list[Json]:
@@ -65,6 +53,14 @@ def accept(client: TestClient, kind: str, effective_date: str, expect: int = 200
 def accept_all(client: TestClient) -> None:
     for document in outstanding(client):
         accept(client, document["kind"], document["effectiveDate"])
+
+
+def test_list_legal_documents_returns_every_configured_document_once(client: TestClient) -> None:
+    configured = read(organization_info_pb2.OrganizationInfo()).legal_documents
+
+    body = post(client, f"{SERVICE}/ListLegalDocuments", {})
+
+    assert body["legalDocuments"] == [MessageToDict(document) for document in configured]
 
 
 def test_a_new_user_must_accept_the_terms_and_privacy_policy_but_not_the_licence(
@@ -104,11 +100,11 @@ def test_an_agreement_is_recorded_against_the_callers_user_id(student: TestClien
 
 
 def test_one_users_acceptance_does_not_count_for_another(app: TestClient) -> None:
-    accept_all(sign_in(app, _seeded(STUB_STUDENT_ID).identity_provider_ref))
+    accept_all(sign_in(app, seeded_user(STUB_STUDENT_ID).identity_provider_ref))
 
     kinds = {
         document["kind"]
-        for document in outstanding(sign_in(app, _seeded(STUB_STAFF_ID).identity_provider_ref))
+        for document in outstanding(sign_in(app, seeded_user(STUB_STAFF_ID).identity_provider_ref))
     }
     assert kinds == {TERMS, PRIVACY}
 
@@ -138,7 +134,7 @@ def test_a_subject_with_no_user_is_unauthenticated(app: TestClient) -> None:
 def test_a_user_who_may_not_sign_in_is_denied(
     fake_app: FakeApp, rule: Callable[[User, datetime], None]
 ) -> None:
-    student = _seeded(STUB_STUDENT_ID)
+    student = seeded_user(STUB_STUDENT_ID)
     rule(student, LATER)
     others = [user for user in stub_users() if user.id != STUB_STUDENT_ID]
     client = resolving_app(
@@ -153,3 +149,39 @@ def test_a_user_who_may_not_sign_in_is_denied(
     )
 
     assert body["code"] == "permission_denied"
+
+
+# GetAgreement
+
+
+def _get(client: TestClient, agreement_id: Json, expect: int = 200) -> Json:
+    return post(client, f"{SERVICE}/GetAgreement", {"agreementId": agreement_id}, expect)
+
+
+def test_get_agreement_returns_the_callers_own(student: TestClient) -> None:
+    accepted = accept(student, TERMS, "2026-11-16")["agreement"]
+
+    assert _get(student, accepted["id"])["agreement"] == accepted
+
+
+@pytest.mark.parametrize("viewer", [STUB_STAFF_ID, STUB_ADMIN_ID], ids=["staff", "admin"])
+def test_get_agreement_reports_another_users_as_an_unknown_one(
+    student: TestClient, viewer: UserId
+) -> None:
+    accepted_id = accept(student, TERMS, "2026-11-16")["agreement"]["id"]
+    client = sign_in(student, seeded_user(viewer).identity_provider_ref)
+    unknown_id = id_json(AgreementId.new())
+
+    hidden = _get(client, accepted_id, 404)
+    unknown = _get(client, unknown_id, 404)
+
+    assert hidden["code"] == unknown["code"] == "not_found"
+    assert (
+        hidden["message"].replace(accepted_id["value"], unknown_id["value"]) == unknown["message"]
+    )
+
+
+def test_get_agreement_without_a_token_is_unauthenticated(app: TestClient) -> None:
+    body = _get(app, id_json(AgreementId.new()), 401)
+
+    assert body["code"] == "unauthenticated"

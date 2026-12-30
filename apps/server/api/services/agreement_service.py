@@ -27,7 +27,7 @@ class AgreementServiceImplementation:
     """The Connect handler for server.v1.AgreementService. The domain knows each document by its
     kind and version; the title, text location and checksum clients show come from the messages
     organization.json was read into. An agreement is always the caller's own, so no request names
-    a user."""
+    a user, and another user's agreement is reported as unknown."""
 
     _mapper = AgreementMapper()
 
@@ -39,7 +39,9 @@ class AgreementServiceImplementation:
     ) -> None:
         self._agreements = agreements
         self._caller = caller
-        self._messages = {self._mapper.legal_document_from_proto(d): d for d in documents}
+        self._documents = list(documents)
+        # Notices can share a kind and date, so only documents users accept are looked up here.
+        self._messages = {self._mapper.legal_document_from_proto(d): d for d in self._documents}
 
     def _to_proto(self, documents: Iterable[LegalDocument]) -> list[LegalDocumentMessage]:
         return [self._messages[document] for document in documents]
@@ -50,9 +52,7 @@ class AgreementServiceImplementation:
         ctx: RequestContext[ListLegalDocumentsRequest, ListLegalDocumentsResponse],
         /,
     ) -> ListLegalDocumentsResponse:
-        return ListLegalDocumentsResponse(
-            legal_documents=self._to_proto(self._agreements.documents())
-        )
+        return ListLegalDocumentsResponse(legal_documents=self._documents)
 
     async def list_outstanding_legal_documents(
         self,
@@ -89,7 +89,8 @@ class AgreementServiceImplementation:
         ctx: RequestContext[GetAgreementRequest, GetAgreementResponse],
         /,
     ) -> GetAgreementResponse:
+        user_id = (await self._caller()).user_id
         agreement_id = request_id(AgreementId, request.agreement_id)
         with domain_errors_as_connect():
-            agreement = await self._agreements.agreement(agreement_id)
+            agreement = await self._agreements.agreement(agreement_id, user_id)
         return GetAgreementResponse(agreement=self._mapper.to_proto(agreement))

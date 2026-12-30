@@ -13,7 +13,6 @@ http:
     type: json
     data: |-
       {
-        "userId": { "value": "{{userId}}" },
         "firstName": "Updated",
         "lastName": "Name"
       }

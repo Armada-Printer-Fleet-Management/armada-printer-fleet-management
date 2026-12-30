@@ -18,9 +18,18 @@ class RequestUser:
     user_id: UserId
     roles: frozenset[Role]
 
-    def sees_every_job(self) -> bool:
-        """Staff and admin see every print job, as the access policy defines staff."""
+    def _is_staff(self) -> bool:
+        """Staff or admin, as the access policy defines staff."""
         return not self.roles.isdisjoint(STAFF)
+
+    def sees_every_job(self) -> bool:
+        return self._is_staff()
+
+    def sees_every_user(self) -> bool:
+        return self._is_staff()
+
+    def sees_every_file(self) -> bool:
+        return self._is_staff()
 
 
 type ResolveUser = Callable[[], Awaitable[RequestUser]]

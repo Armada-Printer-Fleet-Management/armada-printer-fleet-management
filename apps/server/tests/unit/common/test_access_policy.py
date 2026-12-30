@@ -139,7 +139,17 @@ def test_each_role_reaches_only_its_endpoints(
     ]
 
 
-_USER_PROCEDURES = ["GetUser", "CreateUser", "ListUsers", "TransitionUserStatus"]
+@pytest.mark.parametrize("procedure", ["GetUser", "UpdateUser"])
+@pytest.mark.parametrize(
+    "caller", [GUEST, STUDENT, STAFF_MEMBER, ADMIN], ids=["guest", "student", "staff", "admin"]
+)
+def test_every_role_may_get_and_update_users(procedure: str, caller: Caller) -> None:
+    policy = AccessPolicy(ACCESS)
+
+    assert policy.decide("POST", rpc("UserService", procedure), caller) == ALLOWED
+
+
+_USER_PROCEDURES = ["CreateUser", "ListUsers", "TransitionUserStatus"]
 
 
 @pytest.mark.parametrize("procedure", _USER_PROCEDURES)

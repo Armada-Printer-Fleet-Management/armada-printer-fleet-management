@@ -130,6 +130,19 @@ plugin or its port, and import-linter enforces it.
   user (`UNAUTHENTICATED`) and a user who is not active (`PERMISSION_DENIED`). Students see and
   change only their own jobs, and another user's job is reported as unknown. Staff and admin see
   every job.
+- `GetUser`, `UpdateUser`, the `FileService` RPCs, the file download and the `AgreementService`
+  RPCs about a user's agreements resolve the caller the same way, so they too refuse a request
+  with no usable user whatever `AUTH_ENFORCE` says.
+  - `UpdateUser` changes only the caller: its request names no user, and no role is exempt.
+  - `GetUser` returns the caller, or anyone to staff and admin.
+  - `GetAgreement` returns only the caller's own, staff included.
+  - Files are for the user who uploaded them, and any file for staff and admin. `ListFiles` leaves
+    out the rest.
+- **Data that belongs to a user needs an ownership check as well as an `ACCESS` row.** If the RPC
+  only ever acts on the caller, take the user from the token and leave the user ID out of the
+  request. If it looks something up by ID, put the rule on the entity (`visible_to`,
+  `belongs_to`), have the domain service apply it, and report a hidden entity with the same error
+  as an unknown one.
 - **Students are shown only six statuses**, from `StudentPrintJobStatus` in core-domain: submitted
   is `SUBMITTED`, review and printing steps are `IN_PROGRESS`, completed is `COMPLETED`, rejected
   is `REJECTED`, and failed or cancelled is `NOT_PRINTED`. Their jobs carry no printer or queue ID, and a refusal they can reach never names

@@ -99,6 +99,22 @@
           exactly which calls would break.
         </p>
 
+        <h2 id="own-details">Your own details</h2>
+        <p>
+          A role says which endpoints a person can call, not whose data they can
+          reach. Some things belong to one person, so the server also asks who is
+          calling: it finds the user their token is linked to. Everyone can read
+          and rename themselves, but nobody can rename anyone else, staff and
+          admins included. Staff and admins can still look up any user, and open any
+          file; everyone else opens only the files they uploaded. Accepted agreements
+          are seen only by the person who accepted them.
+        </p>
+        <p>
+          Asking for someone else's record gives the same answer as asking for one
+          that does not exist, so nobody can use the server to find out who has an
+          account.
+        </p>
+
         <h2 id="creating-users">Creating a user</h2>
         <p>
           Staff create users through the server, which keeps Keycloak and its own
@@ -114,11 +130,11 @@
 
         <h2 id="updating-users">Changing a user's details</h2>
         <p>
-          A user's first and last name are held in both Keycloak and the server's
-          database, so the server changes them together. Keycloak goes first; if the
-          user then cannot be saved, the account gets its old names back, so the two
-          never disagree for long. A user's email, which is also their sign-in name,
-          cannot be changed.
+          People change their own first and last name. The names are held in both
+          Keycloak and the server's database, so the server changes them together.
+          Keycloak goes first; if the user then cannot be saved, the account gets its
+          old names back, so the two never disagree for long. A user's email, which is
+          also their sign-in name, cannot be changed.
         </p>
 
         <h2 id="suspending-users">Suspending and deleting a user</h2>

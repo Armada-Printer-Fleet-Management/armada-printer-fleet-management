@@ -1968,7 +1968,7 @@
         "description": "The files that were found.",
         "properties": {
           "files": {
-            "description": "The files. An unknown ID is left out.",
+            "description": "The files. An unknown ID, or a file the caller may not see, is left out.",
             "items": {
               "$ref": "#/components/schemas/content_asset.v1.File"
             },
@@ -3033,7 +3033,7 @@
       },
       "server.v1.UpdateUserRequest": {
         "additionalProperties": false,
-        "description": "The changes to make to a user. Only the fields that are set are changed.",
+        "description": "The changes to make to the caller. Only the fields that are set are changed.",
         "properties": {
           "firstName": {
             "description": "New given name. Unset leaves it unchanged.",
@@ -3050,15 +3050,6 @@
               "string",
               "null"
             ]
-          },
-          "userId": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/id.v1.UserId"
-              }
-            ],
-            "description": "The user to change.",
-            "title": "user_id"
           }
         },
         "title": "UpdateUserRequest",
@@ -3188,8 +3179,14 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "description": "Not signed in as a known user"
+          },
+          "403": {
+            "description": "The account is not active"
+          },
           "404": {
-            "description": "No such file, or its bytes are missing"
+            "description": "No such file, it is another user's, or its bytes are missing"
           },
           "422": {
             "content": {
@@ -3386,7 +3383,7 @@
     },
     "/api/server.v1.AgreementService/GetAgreement": {
       "post": {
-        "description": "Gets one agreement.",
+        "description": "Gets one of the caller's own agreements.",
         "operationId": "server.v1.AgreementService.GetAgreement",
         "parameters": [
           {
@@ -3758,7 +3755,7 @@
     },
     "/api/server.v1.FileService/GetFile": {
       "post": {
-        "description": "Gets one file.",
+        "description": "Gets one file. One the caller may not see is reported as not found.",
         "operationId": "server.v1.FileService.GetFile",
         "parameters": [
           {
@@ -4936,7 +4933,7 @@
     },
     "/api/server.v1.UserService/GetUser": {
       "post": {
-        "description": "Gets a user by ID or by their identity provider reference.",
+        "description": "Gets a user by ID or by their identity provider reference. Staff and admins may get any user;\n everyone else only themselves, and another user is reported as not found.",
         "operationId": "server.v1.UserService.GetUser",
         "parameters": [
           {
@@ -5184,7 +5181,7 @@
     },
     "/api/server.v1.UserService/UpdateUser": {
       "post": {
-        "description": "Changes the details a user manages themselves.",
+        "description": "Changes the caller's own details.",
         "operationId": "server.v1.UserService.UpdateUser",
         "parameters": [
           {
@@ -5255,7 +5252,7 @@
       "name": "server.v1.BrandService"
     },
     {
-      "description": "File records, served by the remote server. The bytes are never sent through this service.",
+      "description": "File records, served by the remote server. The bytes are never sent through this service.\n Staff and admins may get any file; everyone else only those they uploaded.",
       "name": "server.v1.FileService"
     },
     {

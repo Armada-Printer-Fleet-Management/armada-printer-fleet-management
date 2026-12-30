@@ -14,9 +14,8 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from types_boto3_s3.client import S3Client
 
 from api.app import build_app
-from api.common.authentication import Caller, Role
 from api.common.settings import database_url
-from api.infrastructure.dev_data import STUB_STUDENT_ID, stub_users
+from api.infrastructure.dev_data import STUB_STUDENT_ID
 from api.infrastructure.postgres_database import PostgresDatabase
 from api.main import production_parts
 from dev_seed import seed
@@ -24,6 +23,7 @@ from migrations.identity_provider.keycloak import realm as keycloak_realm
 from tests.integration.utils.docker_stack import DockerStack
 from tests.integration.utils.file_store import empty_bucket
 from tests.postgres import truncate_tables
+from tests.sign_in import seeded_user, sign_in, token_is_subject
 
 ALEMBIC_INI = Path(__file__).parents[2] / "alembic.ini"
 
@@ -110,20 +110,12 @@ async def postgres_database() -> AsyncIterator[PostgresDatabase]:
 @pytest.fixture
 def app_client(restore_logging: None) -> Iterator[TestClient]:
     """The production-wired application with its lifespan running against the stack, signed in as
-    the seeded student. It is built for each test, so no test sees the in-memory state another
-    left behind."""
-    app = build_app(replace(production_parts(), verify=_seeded_student))
+    the seeded student; sign_in changes who. It is built for each test, so no test sees the
+    in-memory state another left behind."""
+    app = build_app(replace(production_parts(), verify=token_is_subject))
     # Async psycopg cannot run on Windows' default ProactorEventLoop.
     with TestClient(
         app,
         backend_options={"loop_factory": asyncio.SelectorEventLoop},
-        headers={"Authorization": "Bearer seeded-student"},
     ) as client:
-        yield client
-
-
-async def _seeded_student(token: str) -> Caller:
-    """Stands in for the token check, so each request is the seeded student's while the server
-    still finds that user in the database."""
-    student = next(user for user in stub_users() if user.id == STUB_STUDENT_ID)
-    return Caller(student.identity_provider_ref, frozenset({Role.STUDENT}))
+        yield sign_in(client, seeded_user(STUB_STUDENT_ID).identity_provider_ref)

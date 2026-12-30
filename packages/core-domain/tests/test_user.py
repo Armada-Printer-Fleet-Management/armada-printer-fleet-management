@@ -6,6 +6,7 @@ import pytest
 from core_domain.auth import User, UserRole, UserStatus
 from core_domain.auth.entities import MAX_EMAIL_LENGTH, MAX_NAME_LENGTH
 from core_domain.ddd import RuleViolation
+from core_domain.ids import UserId
 
 NOW = datetime(2026, 10, 1, tzinfo=UTC)
 LATER = NOW + timedelta(days=1)
@@ -405,3 +406,16 @@ def test_update_details_refuses_a_name_over_the_limit_and_changes_nothing(
         user.update_details(first_name, last_name, LATER)
 
     assert (user.first_name, user.last_name, user.updated_at) == ("First", "Last", NOW)
+
+
+def test_a_user_is_visible_to_themselves() -> None:
+    user = create()
+    assert user.visible_to(user.id, sees_every_user=False)
+
+
+def test_a_user_is_not_visible_to_someone_else() -> None:
+    assert not create().visible_to(UserId.new(), sees_every_user=False)
+
+
+def test_a_user_is_visible_to_someone_who_sees_every_user() -> None:
+    assert create().visible_to(UserId.new(), sees_every_user=True)
