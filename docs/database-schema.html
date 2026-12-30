@@ -160,9 +160,9 @@
         <h2 id="conventions">Conventions the schema follows</h2>
         <div class="notes">
           <div class="note"><h3>Domains link by ID only</h3><p>Solid lines are real foreign keys inside a domain. Dashed lines cross a domain and carry only an ID, so the ledger can store a <code>print_job_id</code> without knowing anything about jobs.</p></div>
-          <div class="note"><h3>An ID is named after what it points at</h3><p>A column holding one of our IDs is <code>&lt;entity&gt;_id</code>, with no prefix: <code>printer_id</code>, never <code>assigned_printer_id</code>. Identifiers from outside, such as the identity provider's, end in <code>_ref</code>. The one exception is the audit log's and broadcast's <code>target_type</code> + <code>target_id</code> pair, which can point at several kinds of thing.</p></div>
+          <div class="note"><h3>An ID is named after what it points at</h3><p>A column holding one of our IDs is <code>&lt;entity&gt;_id</code>, with no prefix: <code>printer_id</code>, never <code>assigned_printer_id</code>. Identifiers from outside, such as the identity provider's, end in <code>_ref</code>. There are two exceptions: the audit log's and broadcast's <code>target_type</code> + <code>target_id</code> pair, which can point at several kinds of thing, and the ledger's <code>granted_by_user_id</code>, which tells the staff member who granted an allocation from the user who received it.</p></div>
           <div class="note"><h3>One source for each fact</h3><p>Who did something and when lives in the event and audit tables, not copied onto every row. Timestamps are kept to a small shared set: <code>created_at</code>, <code>updated_at</code>, <code>deleted_at</code> and <code>expires_at</code>.</p></div>
-          <div class="note"><h3>History is append-only</h3><p>AuditLog, PrintJobEvent, PrinterEvent and FilamentLedgerEntry are never updated or deleted. Balances come from the ledger, and a job's actual time and filament are the sum of its PrinterEvent attempts.</p></div>
+          <div class="note"><h3>History is append-only</h3><p>AuditLog, PrintJobEvent, PrinterEvent and FilamentLedgerEntry are never updated or deleted. A user's current balance is also stored in FilamentBalance, updated in the same transaction as each ledger entry, and a job's actual time and filament are the sum of its PrinterEvent attempts.</p></div>
           <div class="note"><h3>Enums are fixed UUIDs</h3><p>An <code>enum</code> column stores a UUID that never changes, never a number or a name, so renaming a value can't change what existing rows mean. Lists that differ between institutions, such as queue types, are data instead.</p></div>
           <div class="note"><h3>Secrets stay out</h3><p>The identity provider holds passwords, sessions and tokens. Queue join codes are hashed. File storage keys are opaque, and download links are never stored.</p></div>
         </div>
@@ -233,7 +233,7 @@
             ['client_ref', 'text?', 'ext', 'Identity provider client', 'Which service acted, such as the printer server.'],
             ['action', 'enum', '', '', 'For example role_changed, filament_adjusted, mass_email_sent, job_cancelled.'],
             ['target_type', 'text', '', '', 'Names the kind of thing target_id points at.'],
-            ['target_id', 'uuid', '', '', 'Polymorphic, read with target_type, so no line is drawn. The one exception to the ID naming rule.'],
+            ['target_id', 'uuid', '', '', 'Polymorphic, read with target_type, so no line is drawn. An exception to the ID naming rule.'],
             ['details', 'json', '', '', 'Never contains secrets or unnecessary personal data.'],
             ['created_at', 'timestamp', '', '', 'Rows are never updated or deleted.']] },
           Agreement: { d: 'legal', f: ['unique: user_id, kind, effective_date'], c: [
@@ -298,7 +298,7 @@
             ['status_reason', 'text?', '', '', 'Why the job was rejected, failed or cancelled. Visible to the student.'],
             ['queue_position', 'int?', '', ''],
             ['printer_id', 'uuid?', 'ref', 'Printer', 'The printer the job was dispatched to.'],
-            ['estimated_filament_g', 'numeric?', '', '', 'Deducted from the student’s allocation and refunded if the print fails. Actual use is recorded per attempt on PrinterEvent.'],
+            ['estimated_filament_g', 'numeric?', '', '', 'Priced in dollars, deducted from the user’s balance, and refunded if the job is rejected, fails or is cancelled. Actual use is recorded per attempt on PrinterEvent.'],
             ['estimated_time_s', 'int?', '', ''],
             ['filament_material_id', 'uuid?', 'ref', 'FilamentMaterial'],
             ['user_notes', 'text', '', '', 'From the student.'],
@@ -363,32 +363,32 @@
             ['client_ref', 'text?', 'ext', 'Identity provider client', 'The printer server, when reported automatically.'],
             ['notes', 'text?', '', ''],
             ['created_at', 'timestamp', '', '', 'Rows are never updated or deleted.']] },
-          Period: { d: 'filament', f: ['allocations usually reset per period'], c: [
-            ['id', 'uuid', 'pk', ''],
-            ['name', 'text', '', ''],
-            ['starts_on', 'date', '', ''],
-            ['ends_on', 'date', '', '', 'Never before starts_on.']] },
+          FilamentBalance: { d: 'filament', f: ['one row per user: user_id is the key'], c: [
+            ['user_id', 'uuid', 'ref', 'User', 'Whose balance this is.'],
+            ['balance', 'numeric', '', '', 'In dollars. Updated in the same transaction as each ledger entry.']] },
           FilamentMaterial: { d: 'filament', b: ['catalog'], f: ['referenced by PrintJob.filament_material_id'], c: [
             ['id', 'uuid', 'pk', ''],
             ['type', 'enum', '', '', 'The material, such as PLA or PETG.'],
             ['brand', 'text', '', ''],
             ['color', 'enum', '', ''],
-            ['cost_per_g', 'numeric?', '', ''],
+            ['cost_per_g', 'numeric?', '', '', 'Turns a job’s estimated grams into dollars.'],
             ['is_available', 'bool', '', '']] },
-          FilamentAllocation: { d: 'filament', c: [
+          FilamentAllocation: { d: 'filament', f: ['unique: user_id'], c: [
             ['id', 'uuid', 'pk', ''],
-            ['user_id', 'uuid', 'ref', 'User'],
-            ['period_id', 'uuid', 'fk', 'Period'],
-            ['granted_g', 'numeric', '', ''],
-            ['source', 'text', '', '', 'For example default, staff, queue grant.'],
-            ['expires_at', 'timestamp?', '', '']] },
-          FilamentLedgerEntry: { d: 'filament', b: ['append-only'], f: ['source of truth for balances'], c: [
+            ['user_id', 'uuid', 'ref', 'User', 'Whose recurring allowance this is.'],
+            ['amount', 'numeric', '', '', 'The balance each top up brings the user to, in dollars.'],
+            ['frequency', 'enum', '', '', 'How often the balance is topped up: daily, weekly or monthly.'],
+            ['next_grant_on', 'date', '', '', 'When the next top up is due.']] },
+          FilamentLedgerEntry: { d: 'filament', b: ['append-only'], f: ['history of every balance change'], c: [
             ['id', 'uuid', 'pk', ''],
             ['user_id', 'uuid', 'ref', 'User', 'Whose balance this changes.'],
             ['print_job_id', 'uuid?', 'ref', 'PrintJob', 'Ties a job’s deduction to its refund.'],
-            ['entry_type', 'enum', '', '', 'grant, deduct, refund, adjustment, expire.'],
-            ['amount_g', 'numeric', '', '', 'Signed: grants and refunds are positive, deductions negative.'],
-            ['balance_after_g', 'numeric', '', ''],
+            ['filament_material_id', 'uuid?', 'fk', 'FilamentMaterial', 'The material a job was priced with. Empty for top ups and one-time allocations.'],
+            ['granted_by_user_id', 'uuid?', 'ref', 'User', 'The staff member who made a one-time allocation. Empty otherwise. An exception to the ID naming rule.'],
+            ['entry_type', 'enum', '', '', 'What changed the balance. Tells allowance top ups apart from one-time allocations.'],
+            ['amount_g', 'numeric?', '', '', 'The job’s estimated filament weight, signed like cost. Empty for top ups and one-time allocations.'],
+            ['cost', 'numeric', '', '', 'In dollars. Signed: deductions are negative.'],
+            ['new_balance', 'numeric', '', '', 'The balance after this entry, in dollars.'],
             ['reason', 'text', '', ''],
             ['created_at', 'timestamp', '', '', 'Corrections are made with a new entry.']] },
           Notification: { d: 'notification', f: ['no broadcast_id column'], fw: 1, c: [
@@ -407,7 +407,7 @@
             ['id', 'uuid', 'pk', ''],
             ['user_id', 'uuid', 'ref', 'User', 'The staff member who sent the mass message.'],
             ['target_type', 'enum', '', '', 'queue, course, role: which group of users receives it.'],
-            ['target_id', 'uuid', '', '', 'Polymorphic, read with target_type. The one exception to the ID naming rule.'],
+            ['target_id', 'uuid', '', '', 'Polymorphic, read with target_type. An exception to the ID naming rule.'],
             ['subject', 'text', '', ''],
             ['body', 'text', '', ''],
             ['recipient_count', 'int', '', '']] },
@@ -419,7 +419,7 @@
         };
         const COLS = [
           [['auth', ['User', 'AuditLog']], ['legal', ['Agreement']], ['notification', ['Notification', 'Broadcast', 'NotificationPreference']]],
-          [['content_asset', ['File']], ['filament', ['FilamentLedgerEntry', 'FilamentAllocation', 'Period', 'FilamentMaterial']], ['brand', ['Brand', 'BrandPalette', 'BrandLogo']]],
+          [['content_asset', ['File']], ['filament', ['FilamentLedgerEntry', 'FilamentBalance', 'FilamentAllocation', 'FilamentMaterial']], ['brand', ['Brand', 'BrandPalette', 'BrandLogo']]],
           [['print_job', ['PrintJob', 'PrintJobEvent']], ['queue', ['PrinterQueue', 'PrinterQueueTag', 'PrinterQueueMembership']]],
           [['fleet', ['Printer', 'PrinterCapabilities', 'PrinterEvent', 'Tag']]],
           [['fleet', ['FleetSection', 'StaffSectionAssignment', 'PrintServerInstance', 'PrinterTag']]],

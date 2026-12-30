@@ -128,3 +128,42 @@ def test_revision_0006_downgrades_with_an_ownerless_queue(engine: sa.Engine) -> 
     }
     assert columns["user_id"]["nullable"] is False
     assert general_queues(engine) == []
+
+
+def nullable_columns(engine: sa.Engine, table: str) -> dict[str, bool]:
+    """Each column's name, and whether it may be null."""
+    return {column["name"]: column["nullable"] for column in sa.inspect(engine).get_columns(table)}
+
+
+def test_revision_0009_records_ledger_entries_in_dollars(engine: sa.Engine) -> None:
+    command.upgrade(Config(ALEMBIC_INI), "0009")
+
+    assert nullable_columns(engine, "filament_ledger_entries") == {
+        "id": False,
+        "user_id": False,
+        "print_job_id": True,
+        "filament_material_id": True,
+        "granted_by_user_id": True,
+        "entry_type": False,
+        "amount_g": True,
+        "cost": False,
+        "new_balance": False,
+        "reason": False,
+        "created_at": False,
+    }
+
+
+def test_revision_0009_makes_an_allocation_one_recurring_allowance(engine: sa.Engine) -> None:
+    command.upgrade(Config(ALEMBIC_INI), "0009")
+
+    assert nullable_columns(engine, "filament_allocations") == {
+        "id": False,
+        "user_id": False,
+        "amount": False,
+        "frequency": False,
+        "next_grant_on": False,
+        "created_at": False,
+        "updated_at": False,
+    }
+    unique = sa.inspect(engine).get_unique_constraints("filament_allocations")
+    assert [constraint["column_names"] for constraint in unique] == [["user_id"]]

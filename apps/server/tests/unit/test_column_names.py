@@ -19,6 +19,10 @@ ADD_COLUMN = re.compile(r"^ALTER TABLE (\w+) ADD COLUMN (\w+)")
 DROP_COLUMN = re.compile(r"^ALTER TABLE (\w+) DROP COLUMN (\w+)")
 RENAME_COLUMN = re.compile(r"^ALTER TABLE (\w+) RENAME COLUMN (\w+) TO (\w+)$")
 
+# A one-time allocation's granter is a different user from the entry's user_id, and is recorded
+# nowhere else, so its name has to say which user it is.
+PREFIXED_ID_EXCEPTIONS = {("filament_ledger_entries", "granted_by_user_id")}
+
 Schema = dict[str, set[str]]
 
 
@@ -69,6 +73,8 @@ def problems(tables: Schema, entities: set[str]) -> list[str]:
     found: list[str] = []
     for table, columns in sorted(tables.items()):
         for column in sorted(c for c in columns if c.endswith("_id")):
+            if (table, column) in PREFIXED_ID_EXCEPTIONS:
+                continue
             if column == "target_id":
                 if "target_type" not in columns:
                     found.append(f"{table}.target_id needs target_type beside it")
