@@ -9,7 +9,8 @@ import "id/v1/user_id.proto";
 
 // Manages the users who can sign in to the system.
 service UserService {
-  // Gets a user by ID or by their identity provider reference.
+  // Gets a user by ID or by their identity provider reference. Staff and admins may get any user;
+  // everyone else only themselves, and another user is reported as not found.
   rpc GetUser(GetUserRequest) returns (GetUserResponse);
 
   // Creates a user.
@@ -18,7 +19,7 @@ service UserService {
   // Lists users, one page at a time.
   rpc ListUsers(ListUsersRequest) returns (ListUsersResponse);
 
-  // Changes the details a user manages themselves.
+  // Changes the caller's own details.
   rpc UpdateUser(UpdateUserRequest) returns (UpdateUserResponse);
 
   // Suspends, reactivates or deletes a user.
@@ -79,14 +80,12 @@ message ListUsersResponse {
   common.v1.PageResponse page = 2;
 }
 
-// The changes to make to a user. Only the fields that are set are changed.
+// The changes to make to the caller. Only the fields that are set are changed.
 message UpdateUserRequest {
-  // The user to change.
-  id.v1.UserId user_id = 1;
   // New given name. Unset leaves it unchanged.
-  optional string first_name = 2;
+  optional string first_name = 1;
   // New family name. Unset leaves it unchanged.
-  optional string last_name = 3;
+  optional string last_name = 2;
 }
 
 // The user after the change.

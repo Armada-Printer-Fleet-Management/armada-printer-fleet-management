@@ -49,6 +49,11 @@ class File(Entity[FileId]):
             raise InvalidValue("sha256 must be 64 lower-case hex characters")
         return cls(FileId.new(), user_id, filename, file_type, size_bytes, sha256, now, now)
 
+    def visible_to(self, user_id: UserId, sees_every_file: bool) -> bool:
+        """Whether the user may see this file: one they uploaded, or any when they see every
+        file."""
+        return sees_every_file or self.user_id == user_id
+
     def storage_key(self) -> str:
         """Files with the same content share one stored copy under this key, so deleting a file
         removes its bytes only when no other file has the same key. The extension comes from the

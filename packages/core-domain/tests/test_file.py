@@ -75,3 +75,19 @@ def test_the_same_content_as_another_type_has_its_own_storage_key() -> None:
     gcode = File.create(OWNER, "part.gcode", FileType.GCODE, 1, SHA256, NOW)
     cgcode = File.create(OWNER, "part.bgcode", FileType.CGCODE, 1, SHA256, NOW)
     assert gcode.storage_key() != cgcode.storage_key()
+
+
+def _file() -> File:
+    return File.create(OWNER, "part.gcode", FileType.GCODE, 1024, SHA256, NOW)
+
+
+def test_a_file_is_visible_to_the_user_who_uploaded_it() -> None:
+    assert _file().visible_to(OWNER, sees_every_file=False)
+
+
+def test_a_file_is_not_visible_to_someone_else() -> None:
+    assert not _file().visible_to(UserId.new(), sees_every_file=False)
+
+
+def test_a_file_is_visible_to_someone_who_sees_every_file() -> None:
+    assert _file().visible_to(UserId.new(), sees_every_file=True)

@@ -24,6 +24,7 @@ from proto_utils.mappers import UserMapper
 
 from api.domains.auth.service import UserService
 from api.services.domain_errors import domain_errors_as_connect, request_id
+from api.services.request_user import ResolveUser
 
 
 class UserServiceImplementation:
@@ -31,8 +32,9 @@ class UserServiceImplementation:
 
     _mapper = UserMapper()
 
-    def __init__(self, users: UserService) -> None:
+    def __init__(self, users: UserService, caller: ResolveUser) -> None:
         self._users = users
+        self._caller = caller
 
     async def get_user(
         self,
@@ -40,13 +42,20 @@ class UserServiceImplementation:
         ctx: RequestContext[GetUserRequest, GetUserResponse],
         /,
     ) -> GetUserResponse:
+        caller = await self._caller()
         with domain_errors_as_connect():
             match request.WhichOneof("lookup"):
                 case "user_id":
-                    user = await self._users.user(request_id(UserId, request.user_id))
+                    user = await self._users.user_visible_to(
+                        request_id(UserId, request.user_id),
+                        caller.user_id,
+                        caller.sees_every_user(),
+                    )
                 case "identity_provider_ref":
-                    user = await self._users.user_by_identity_provider_ref(
-                        request.identity_provider_ref
+                    user = await self._users.user_by_identity_provider_ref_visible_to(
+                        request.identity_provider_ref,
+                        caller.user_id,
+                        caller.sees_every_user(),
                     )
                 case _:
                     raise ConnectError(
@@ -90,7 +99,8 @@ class UserServiceImplementation:
         ctx: RequestContext[UpdateUserRequest, UpdateUserResponse],
         /,
     ) -> UpdateUserResponse:
-        user_id = request_id(UserId, request.user_id)
+        # Always the caller, so nobody can change another user's details, whatever their role.
+        user_id = (await self._caller()).user_id
         first_name = request.first_name if request.HasField("first_name") else None
         last_name = request.last_name if request.HasField("last_name") else None
         if first_name is None and last_name is None:

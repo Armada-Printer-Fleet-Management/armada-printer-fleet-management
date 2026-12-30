@@ -4,6 +4,7 @@ from datetime import datetime
 
 from core_domain.auth import User, UserRole
 from core_domain.ddd import (
+    EntityNotFound,
     Page,
     Service,
     Unavailable,
@@ -36,6 +37,25 @@ class UserService(Service[UserRepository]):
     async def user_by_identity_provider_ref(self, identity_provider_ref: str) -> User:
         user = await self._repository.user_by_identity_provider_ref(identity_provider_ref)
         if user is None:
+            raise ValueNotFound("user", "identity provider reference")
+        return user
+
+    async def user_visible_to(
+        self, user_id: UserId, viewer_id: UserId, sees_every_user: bool
+    ) -> User:
+        """The user, if the viewer may see them. Otherwise they are reported exactly as an unknown
+        one, so other users' IDs cannot be probed."""
+        user = await self.user(user_id)
+        if not user.visible_to(viewer_id, sees_every_user):
+            raise EntityNotFound(user_id)
+        return user
+
+    async def user_by_identity_provider_ref_visible_to(
+        self, identity_provider_ref: str, viewer_id: UserId, sees_every_user: bool
+    ) -> User:
+        """As user_visible_to, for a lookup by identity provider reference."""
+        user = await self.user_by_identity_provider_ref(identity_provider_ref)
+        if not user.visible_to(viewer_id, sees_every_user):
             raise ValueNotFound("user", "identity provider reference")
         return user
 

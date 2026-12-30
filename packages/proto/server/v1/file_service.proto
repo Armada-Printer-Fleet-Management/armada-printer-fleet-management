@@ -6,10 +6,11 @@ import "content_asset/v1/file.proto";
 import "id/v1/file_id.proto";
 
 // File records, served by the remote server. The bytes are never sent through this service.
+// Staff and admins may get any file; everyone else only those they uploaded.
 service FileService {
   // Gets several files by ID.
   rpc ListFiles(ListFilesRequest) returns (ListFilesResponse);
-  // Gets one file.
+  // Gets one file. One the caller may not see is reported as not found.
   rpc GetFile(GetFileRequest) returns (GetFileResponse);
 }
 
@@ -33,6 +34,6 @@ message ListFilesRequest {
 
 // The files that were found.
 message ListFilesResponse {
-  // The files. An unknown ID is left out.
+  // The files. An unknown ID, or a file the caller may not see, is left out.
   repeated content_asset.v1.File files = 1;
 }

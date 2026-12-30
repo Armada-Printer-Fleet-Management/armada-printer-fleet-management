@@ -101,6 +101,10 @@ class User(Entity[UserId]):
             expires_at,
         )
 
+    def visible_to(self, user_id: UserId, sees_every_user: bool) -> bool:
+        """Whether that user may see this one: themselves, or anyone when they see every user."""
+        return sees_every_user or self.id == user_id
+
     def can_sign_in(self) -> bool:
         return self.status is UserStatus.ACTIVE
 

@@ -104,7 +104,7 @@ def build_app(parts: AppParts) -> FastAPI:
     app.add_middleware(RequestContextMiddleware)
 
     app.include_router(health_router(parts.dependency_checks), prefix=API_PREFIX)
-    app.include_router(file_router(services.files), prefix=API_PREFIX)
+    app.include_router(file_router(services.files, parts.caller), prefix=API_PREFIX)
     app.include_router(brand_router(services.brands), prefix=API_PREFIX)
     app.include_router(
         print_job_file_router(services.print_jobs, services.files, parts.caller),
@@ -132,7 +132,10 @@ def build_app(parts: AppParts) -> FastAPI:
             PrinterQueueServiceImplementation(services.printer_queues)
         ),
     )
-    mount_rpc(app, FileServiceASGIApplication(FileServiceImplementation(services.files)))
+    mount_rpc(
+        app,
+        FileServiceASGIApplication(FileServiceImplementation(services.files, caller=parts.caller)),
+    )
     mount_rpc(app, BrandServiceASGIApplication(BrandServiceImplementation(services.brands)))
     mount_rpc(
         app,
@@ -152,5 +155,8 @@ def build_app(parts: AppParts) -> FastAPI:
             )
         ),
     )
-    mount_rpc(app, UserServiceASGIApplication(UserServiceImplementation(services.users)))
+    mount_rpc(
+        app,
+        UserServiceASGIApplication(UserServiceImplementation(services.users, caller=parts.caller)),
+    )
     return app

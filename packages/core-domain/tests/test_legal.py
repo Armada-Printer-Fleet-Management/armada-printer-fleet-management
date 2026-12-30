@@ -52,3 +52,10 @@ def test_a_new_version_asks_again() -> None:
     accepted = Agreement.accept(USER, old_terms, [old_terms], NOW)
 
     assert outstanding([TERMS], [accepted]) == [TERMS]
+
+
+def test_an_agreement_belongs_only_to_the_user_who_accepted() -> None:
+    agreement = Agreement.accept(USER, CURRENT, [CURRENT], NOW)
+
+    assert agreement.belongs_to(USER)
+    assert not agreement.belongs_to(UserId.new())

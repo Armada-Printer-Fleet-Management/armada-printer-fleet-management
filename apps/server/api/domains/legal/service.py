@@ -1,7 +1,7 @@
 from collections.abc import Callable, Iterable
 from datetime import datetime
 
-from core_domain.ddd import Service
+from core_domain.ddd import EntityNotFound, Service
 from core_domain.ids import AgreementId, UserId
 from core_domain.legal import Agreement, LegalDocument, outstanding
 
@@ -19,12 +19,13 @@ class AgreementService(Service[AgreementRepository]):
         self._documents = list(documents)
         self._clock = clock
 
-    async def agreement(self, agreement_id: AgreementId) -> Agreement:
-        return await self._repository.get(agreement_id)
-
-    def documents(self) -> list[LegalDocument]:
-        """The current version of every legal document, as this build ships them."""
-        return list(self._documents)
+    async def agreement(self, agreement_id: AgreementId, user_id: UserId) -> Agreement:
+        """The user's own agreement. Another user's is reported exactly as an unknown one, so
+        other users' agreement IDs cannot be probed."""
+        agreement = await self._repository.get(agreement_id)
+        if not agreement.belongs_to(user_id):
+            raise EntityNotFound(agreement_id)
+        return agreement
 
     async def outstanding(self, user_id: UserId) -> list[LegalDocument]:
         """The current documents the user has not accepted, which they must accept before

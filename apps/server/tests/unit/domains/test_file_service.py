@@ -35,7 +35,7 @@ async def create(service: FileService, sha256: str = SHA256) -> File:
 
 async def download(service: FileService, file_id: FileId) -> bytes:
     async def read() -> bytes:
-        _, chunks = await service.download(file_id)
+        _, chunks = await service.download(file_id, UserId.new(), sees_every_file=True)
         return b"".join([chunk async for chunk in chunks])
 
     return await read()
@@ -44,7 +44,7 @@ async def download(service: FileService, file_id: FileId) -> bytes:
 async def test_create_upload_saves_the_file(service: FileService) -> None:
     file = await service.create_upload(UserId.new(), "part.gcode", FileType.GCODE, 1024, SHA256)
 
-    stored = await service.file(file.id)
+    stored = await service.file(file.id, file.user_id, sees_every_file=False)
     assert (stored.filename, stored.size_bytes, stored.created_at) == ("part.gcode", 1024, NOW)
 
 
@@ -99,7 +99,7 @@ async def test_delete_removes_the_file_and_its_bytes(
     await service.delete(file.id)
 
     with pytest.raises(EntityNotFound):
-        await service.file(file.id)
+        await service.file(file.id, file.user_id, sees_every_file=False)
     assert store.objects == {}
 
 

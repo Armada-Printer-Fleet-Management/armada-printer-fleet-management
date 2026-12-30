@@ -3,7 +3,7 @@ from collections.abc import AsyncIterable, AsyncIterator, Callable, Iterable
 from datetime import datetime
 
 from core_domain.content_asset import File, FileType
-from core_domain.ddd import InvalidValue, Service
+from core_domain.ddd import EntityNotFound, InvalidValue, Service
 from core_domain.ids import FileId, UserId
 
 from api.domains.content_asset.repository import FileRepository
@@ -35,11 +35,29 @@ class FileService(Service[FileRepository]):
         self._storage = storage
         self._clock = clock
 
-    async def file(self, file_id: FileId) -> File:
-        return await self._repository.get(file_id)
+    async def file(self, file_id: FileId, viewer_id: UserId, sees_every_file: bool) -> File:
+        """The file, if the viewer may see it. Otherwise it is reported exactly as an unknown one,
+        so other users' file IDs cannot be probed."""
+        file = await self._repository.get(file_id)
+        if not file.visible_to(viewer_id, sees_every_file):
+            raise EntityNotFound(file_id)
+        return file
 
     async def files(self, file_ids: Iterable[FileId]) -> list[File]:
+        """The files that exist among file_ids, whoever they belong to. For files reached through
+        something the caller is already known to see, such as their print jobs."""
         return await self._repository.get_many(file_ids)
+
+    async def files_visible_to(
+        self, file_ids: Iterable[FileId], viewer_id: UserId, sees_every_file: bool
+    ) -> list[File]:
+        """The files among file_ids the viewer may see. The rest are left out, as unknown ones
+        are."""
+        return [
+            file
+            for file in await self.files(file_ids)
+            if file.visible_to(viewer_id, sees_every_file)
+        ]
 
     async def create_upload(
         self, user_id: UserId, filename: str, file_type: FileType, size_bytes: int, sha256: str
@@ -58,8 +76,11 @@ class FileService(Service[FileRepository]):
         file = await self._repository.get(file_id)
         await self._storage.write(file, _verified(file, chunks))
 
-    async def download(self, file_id: FileId) -> tuple[File, AsyncIterator[bytes]]:
-        file = await self._repository.get(file_id)
+    async def download(
+        self, file_id: FileId, viewer_id: UserId, sees_every_file: bool
+    ) -> tuple[File, AsyncIterator[bytes]]:
+        """The file and its bytes, if the viewer may see it."""
+        file = await self.file(file_id, viewer_id, sees_every_file)
         return file, await self._storage.read(file)
 
     async def delete(self, file_id: FileId) -> None:

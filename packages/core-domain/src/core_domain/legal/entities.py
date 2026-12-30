@@ -62,6 +62,9 @@ class Agreement(Entity[AgreementId]):
             )
         return cls(AgreementId.new(), user_id, document.kind, document.effective_date, now, now)
 
+    def belongs_to(self, user_id: UserId) -> bool:
+        return self.user_id == user_id
+
     def covers(self, document: LegalDocument) -> bool:
         """Whether this acceptance still counts for the document's version."""
         return self.kind == document.kind and self.effective_date >= document.effective_date

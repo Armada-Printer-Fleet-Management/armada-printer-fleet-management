@@ -72,6 +72,9 @@ ACCESS: Mapping[Endpoint, Allowed] = {
     Endpoint("POST", f"{API_PREFIX}/server.v1.PrinterService/ListPrinterTypes"): STUDENTS_AND_STAFF,
     rpc_service("PrinterQueueService"): STAFF,
     rpc_service("UserService"): STAFF,
+    # Everyone reads and changes their own details; the server keeps them to their own.
+    Endpoint("POST", f"{API_PREFIX}/server.v1.UserService/GetUser"): EVERY_ROLE,
+    Endpoint("POST", f"{API_PREFIX}/server.v1.UserService/UpdateUser"): EVERY_ROLE,
     # Staff could otherwise make themselves or anyone else an admin.
     Endpoint("POST", f"{API_PREFIX}/server.v1.UserService/TransitionUserRole"): ADMINS,
     # Students slice their own prints; the server decides what they may slice with.
