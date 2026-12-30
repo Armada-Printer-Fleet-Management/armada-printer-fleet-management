@@ -1,6 +1,8 @@
 import {
   AboutBox,
+  AlertIcon,
   type AboutLegalDocument,
+  BadgeTone,
   BuildVolumeIcon,
   Card,
   CardContent,
@@ -17,9 +19,24 @@ import {
   FileIcon,
   FitViewIcon,
   HomeIcon,
+  Dropdown,
+  FilterIcon,
+  InboxIcon,
   LegalAgreementDialog,
+  LiveStatus,
+  MessagePanel,
   OrganizationLogo,
   PrinterIcon,
+  Pagination,
+  WarningBanner,
+  QueueHeader,
+  QueueHeaderSkeleton,
+  QueueItem,
+  QueueItemSkeleton,
+  type QueueItemProps,
+  type QueueTab,
+  QueueTabs,
+  type QueueVisibility,
   SegmentedControl,
   SettingsIcon,
   SignInControls,
@@ -61,24 +78,70 @@ const thirdPartyLicences: AboutLegalDocument[] = [
 
 type View = 'list' | 'grid';
 
+// More than fit on one line, with two names too long for a tab.
+const queues: QueueTab[] = [
+  ...[
+    'General',
+    'ENME 561',
+    'Intro to Mechatronics Design Studio',
+    'Advanced Manufacturing and Robotics Research Laboratory Projects',
+    'Robotics club',
+    'Solar car',
+    'Makerspace',
+    'Capstone',
+    'Rocket team',
+    'Drone club',
+  ].map((name) => ({ id: name, name, accepting: true })),
+  ...['Design course', 'Summer camp', 'Old projects'].map((name) => ({
+    id: name,
+    name,
+    accepting: false,
+  })),
+];
+
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="grid gap-3">
+    <section className="grid grid-cols-1 gap-3">
       <h2 className="text-lg font-semibold">{title}</h2>
       <div className="flex flex-wrap items-start gap-4">{children}</div>
     </section>
   );
 }
 
+const itemSizes = ['small', 'medium', 'large'] as const;
+
+const items: Pick<QueueItemProps, 'name' | 'status' | 'fileMissing'>[] = [
+  {
+    name: 'bracket_v2.gcode',
+    status: { label: 'Submitted', tone: BadgeTone.NEUTRAL },
+  },
+  {
+    name: 'sensor_mount.gcode',
+    status: { label: 'Pending approval', tone: BadgeTone.WARNING },
+  },
+  {
+    name: 'wind_tunnel_model_left_wing_section_final_revision_07_for_testing.gcode',
+    status: { label: 'Approved', tone: BadgeTone.SUCCESS },
+  },
+  {
+    name: 'Unknown file',
+    status: { label: 'Submitted', tone: BadgeTone.NEUTRAL },
+    fileMissing: true,
+  },
+];
+
 /**
  * Every ui-kit component in its common states, on one page, so browser tests can check what is
  * actually drawn. `dialog` opens one modal dialog over the page, since only one can be open.
  */
 export function KitchenSink({ dialog }: { dialog: string | null }) {
+  const [status, setStatus] = useState<'all' | 'pending' | 'approved'>('all');
   const [view, setView] = useState<View>('list');
+  const [queueId, setQueueId] = useState('General');
+  const [visibility, setVisibility] = useState<QueueVisibility>('all');
 
   return (
-    <main className="grid min-h-screen gap-8 bg-background p-6 text-foreground">
+    <main className="grid min-h-screen grid-cols-1 gap-8 bg-background p-6 text-foreground">
       <header className="flex flex-wrap items-center gap-4">
         <OrganizationLogo />
         <h1 className="text-2xl font-semibold">ui-kit kitchen sink</h1>
@@ -87,6 +150,57 @@ export function KitchenSink({ dialog }: { dialog: string | null }) {
 
       {/* ThemeSwitcher always names its radio group the same, so the page holds only the one in
           the header; this control shows the icon-only, vertical layout instead. */}
+      <Section title="Pagination">
+        {(['shown', 'skeleton'] as const).map((numbers) => (
+          <Pagination
+            key={numbers}
+            className="w-full"
+            numbers={numbers}
+            page={2}
+            pageSize={10}
+            pageSizeOptions={[10, 20]}
+            rangeStart={11}
+            rangeEnd={20}
+            loadedCount={20}
+            hasMore
+            hasPrevious
+            hasNext
+            onPrevious={() => {}}
+            onNext={() => {}}
+            onPageSizeChange={() => {}}
+          />
+        ))}
+      </Section>
+
+      <Section title="Live updates">
+        <LiveStatus live />
+        <LiveStatus live={false} />
+        <WarningBanner>
+          These prints may be out of date. The last update failed.
+        </WarningBanner>
+      </Section>
+
+      <Section title="Dropdowns">
+        <Dropdown
+          label="Filter"
+          icon={FilterIcon}
+          options={[
+            { value: 'all', label: 'All statuses' },
+            { value: 'pending', label: 'Pending approval' },
+            { value: 'approved', label: 'Approved' },
+          ]}
+          value={status}
+          onValueChange={setStatus}
+        />
+        <Dropdown
+          label="Disabled filter"
+          options={[{ value: 'all', label: 'All statuses' }]}
+          value="all"
+          onValueChange={() => {}}
+          disabled
+        />
+      </Section>
+
       <Section title="Segmented control">
         <SegmentedControl
           label="View"
@@ -110,6 +224,121 @@ export function KitchenSink({ dialog }: { dialog: string | null }) {
           iconOnly
           orientation="vertical"
         />
+        <SegmentedControl
+          label="Small view"
+          name="small-view"
+          options={[
+            { value: 'list', label: 'List' },
+            { value: 'grid', label: 'Grid' },
+          ]}
+          value={view}
+          onValueChange={setView}
+          size="small"
+        />
+        <SegmentedControl
+          label="Disabled view"
+          name="disabled-view"
+          options={[
+            { value: 'list', label: 'List' },
+            { value: 'grid', label: 'Grid' },
+          ]}
+          value={view}
+          onValueChange={setView}
+          disabled
+        />
+      </Section>
+
+      <Section title="Queue tabs">
+        <QueueTabs
+          className="w-full"
+          queues={queues.filter(
+            (queue) =>
+              visibility === 'all' || queue.accepting || queue.id === queueId,
+          )}
+          selectedId={queueId}
+          onSelect={setQueueId}
+          visibility={visibility}
+          onVisibilityChange={setVisibility}
+          onNewQueue={() => {}}
+        />
+      </Section>
+
+      <Section title="Queue tab states">
+        {(['loading', 'failed', 'loaded'] as const).map((state) => (
+          <QueueTabs
+            key={state}
+            className="w-full"
+            state={state}
+            queues={[]}
+            selectedId={undefined}
+            onSelect={() => {}}
+            visibility="all"
+            onVisibilityChange={() => {}}
+          />
+        ))}
+      </Section>
+
+      <Section title="Queue headers">
+        <div className="w-full">
+          <QueueHeader name="ENME 561" accepting joinCode="ENME-7Q4K" />
+        </div>
+        <div className="w-full">
+          <QueueHeader
+            name="Advanced Manufacturing and Robotics Research Laboratory Projects"
+            accepting={false}
+          />
+        </div>
+        <div className="w-full">
+          <QueueHeaderSkeleton />
+        </div>
+      </Section>
+
+      <Section title="Message panels">
+        <div className="flex w-80 bg-card">
+          <MessagePanel icon={InboxIcon} title="No prints waiting">
+            New prints will appear here as users submit them.
+          </MessagePanel>
+        </div>
+        <div className="flex w-80 bg-card">
+          <MessagePanel
+            tone="error"
+            icon={AlertIcon}
+            title="Could not load the queues"
+          >
+            The server could not be reached.
+          </MessagePanel>
+        </div>
+      </Section>
+
+      <Section title="Queue items">
+        {itemSizes.map((size) => (
+          <ul
+            key={size}
+            aria-label={`Prints, ${size}`}
+            className="grid w-full grid-cols-1 gap-1.5"
+          >
+            {items.map((item) => (
+              <li key={item.name}>
+                <QueueItem
+                  {...item}
+                  size={size}
+                  submitter="N/A"
+                  weight="N/A"
+                  printTime="N/A"
+                  // Only the first row's actions work, to show both looks.
+                  {...(item === items[0] && {
+                    onMessage: () => {},
+                    onDetails: () => {},
+                    onCancel: () => {},
+                  })}
+                />
+              </li>
+            ))}
+            <li>
+              <QueueItemSkeleton size={size} />
+            </li>
+          </ul>
+        ))}
       </Section>
 
       <Section title="Tooltip">
