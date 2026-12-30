@@ -173,7 +173,9 @@ Naming, checked against every migration by `tests/unit/test_column_names.py`:
   source instead.
 - **An identifier from outside the database is `<name>_ref`**, such as `identity_provider_ref` or
   `external_printer_ref`. `_id` always means a row in this schema.
-- **The one exception** is a polymorphic pair, `target_type` beside `target_id`.
+- **Two exceptions:** a polymorphic pair, `target_type` beside `target_id`, and
+  `filament_ledger_entries.granted_by_user_id`, a second user that is recorded nowhere else. A new
+  prefixed ID needs the developer's agreement and an entry in the test's `PREFIXED_ID_EXCEPTIONS`.
 - **Each fact is stored once.** Who did something and when lives in the domain's event table,
   such as `print_job_events`, not copied onto the entity as `approved_by`/`approved_at`.
 - **Timestamps use the `common.v1.TimeStatus` names:** `created_at` and `updated_at` on every
