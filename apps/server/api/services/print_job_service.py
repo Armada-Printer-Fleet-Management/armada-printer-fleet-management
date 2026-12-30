@@ -261,12 +261,15 @@ class PrintJobServiceImplementation:
         /,
     ) -> ListPrintJobsResponse:
         page_size, page_token = request.page.page_size, request.page.page_token
+        printer_queue_id = None
+        if request.HasField("printer_queue_id"):
+            printer_queue_id = request_id(PrinterQueueId, request.printer_queue_id)
         with domain_errors_as_connect():
             user = await self._caller()
             sees_every_job = user.sees_every_job() and not request.own_only
             shown = self._shown(request, sees_every_job)
             page = await self._print_jobs.page_visible_to(
-                user.user_id, sees_every_job, page_size, page_token, shown
+                user.user_id, sees_every_job, page_size, page_token, shown, printer_queue_id
             )
             files = await self._files.files(
                 print_job.file_id for print_job in page.items if print_job.file_id is not None

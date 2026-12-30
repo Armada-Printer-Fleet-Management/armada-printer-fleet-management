@@ -49,10 +49,12 @@ class PrintJobService(Service[PrintJobRepository]):
         page_size: int,
         page_token: str,
         shown: Collection[PrintJobStatus | StudentPrintJobStatus] | None = None,
+        printer_queue_id: PrinterQueueId | None = None,
     ) -> Page[PrintJob]:
         """Every job for someone who sees every job, otherwise only the user's own. Given shown,
         only jobs whose status, as the user sees it, is one of those: a status the user is never
-        shown matches nothing, so a student cannot find jobs by a staff-only status."""
+        shown matches nothing, so a student cannot find jobs by a staff-only status. Given a
+        queue, only the jobs in it."""
         size = PAGE_SIZES.size(page_size)
         statuses = None
         if shown is not None:
@@ -60,8 +62,10 @@ class PrintJobService(Service[PrintJobRepository]):
                 [status for status in shown if isinstance(status, PrintJobStatus) == sees_every_job]
             )
         if sees_every_job:
-            return await self._repository.page(size, page_token, statuses)
-        return await self._repository.page_for_user(user_id, size, page_token, statuses)
+            return await self._repository.page(size, page_token, statuses, printer_queue_id)
+        return await self._repository.page_for_user(
+            user_id, size, page_token, statuses, printer_queue_id
+        )
 
     async def create(self, user_id: UserId, user_notes: str) -> PrintJob:
         print_job = PrintJob.create(user_id, user_notes, self._clock())

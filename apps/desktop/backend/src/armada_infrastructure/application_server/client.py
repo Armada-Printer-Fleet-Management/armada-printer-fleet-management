@@ -17,6 +17,10 @@ class ApplicationServerClient[IdT: TypedId, IdMessageT: Message]:
 
     _id_message_type: ClassVar[type[Message]]
 
+    # For lists a page keeps refreshing. Without a limit, a server that stops answering would leave
+    # the page waiting forever, looking up to date.
+    _LIST_TIMEOUT_MS: ClassVar[int] = 10_000
+
     def _id(self, entity_id: IdT) -> IdMessageT:
         # A ClassVar cannot use the class's type parameters, so each subclass sets the matching
         # message type and this narrows it back.
@@ -34,7 +38,7 @@ class ApplicationServerClient[IdT: TypedId, IdMessageT: Message]:
                 raise EntityNotFound(entity_id) from error
             if error.code is Code.FAILED_PRECONDITION:
                 raise RuleViolation(error.message) from error
-            if error.code is Code.UNAVAILABLE:
+            if error.code in (Code.UNAVAILABLE, Code.DEADLINE_EXCEEDED):
                 raise Unavailable("application server") from error
             if error.code is Code.UNAUTHENTICATED:
                 raise SignInRequired("This needs you to be signed in.") from error

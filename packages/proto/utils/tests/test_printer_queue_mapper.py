@@ -12,7 +12,7 @@ TIME = datetime(2026, 10, 1, 9, 0, tzinfo=UTC)
 
 
 def every_field_set() -> PrinterQueue:
-    """Every field the message carries. Memberships and the join code hash are never sent."""
+    """Every field the message carries. Memberships are never sent."""
     return PrinterQueue(
         id=PrinterQueueId.new(),
         name="Robotics club",
@@ -24,6 +24,7 @@ def every_field_set() -> PrinterQueue:
         description="Prints for the robotics club",
         user_id=UserId.new(),
         max_jobs_per_user=3,
+        join_code="ROBO-4KX2",
     )
 
 
@@ -40,26 +41,26 @@ def test_to_entity_reverses_to_proto() -> None:
     assert vars(round_tripped) == vars(printer_queue)
 
 
-def test_memberships_and_the_join_code_hash_are_never_sent() -> None:
+def test_memberships_are_never_sent() -> None:
     printer_queue = every_field_set()
-    printer_queue.join_code_hash = "hash"
     printer_queue.memberships = [PrinterQueueMembership(UserId.new(), PrinterQueueRole.MEMBER)]
 
-    message = MAPPER.to_proto(printer_queue)
-    round_tripped = MAPPER.to_entity(message)
+    round_tripped = MAPPER.to_entity(MAPPER.to_proto(printer_queue))
 
-    assert "hash" not in str(message)
-    assert (round_tripped.join_code_hash, round_tripped.memberships) == (None, [])
+    assert round_tripped.memberships == []
 
 
-def test_no_owner_and_no_job_limit_stay_unset() -> None:
+def test_no_owner_job_limit_or_join_code_stay_unset() -> None:
     printer_queue = every_field_set()
     printer_queue.user_id = None
     printer_queue.max_jobs_per_user = None
+    printer_queue.join_code = None
 
     message = MAPPER.to_proto(printer_queue)
     round_tripped = MAPPER.to_entity(message)
 
     assert not message.HasField("user_id")
     assert not message.HasField("max_jobs_per_user")
+    assert not message.HasField("join_code")
     assert (round_tripped.user_id, round_tripped.max_jobs_per_user) == (None, None)
+    assert round_tripped.join_code is None

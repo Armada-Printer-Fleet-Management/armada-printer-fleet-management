@@ -1248,6 +1248,14 @@ window.OPENAPI_SPEC = {
             "title": "is_active",
             "type": "boolean"
           },
+          "joinCode": {
+            "description": "What a person types to join the queue. Unset for a queue nobody joins by code.",
+            "title": "join_code",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "maxJobsPerUser": {
             "description": "How many jobs one person may have in the queue at once. Unset means no limit.",
             "title": "max_jobs_per_user",
@@ -2040,6 +2048,15 @@ window.OPENAPI_SPEC = {
             ],
             "description": "Which page to return.",
             "title": "page"
+          },
+          "printerQueueId": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/id.v1.PrinterQueueId"
+              }
+            ],
+            "description": "Only jobs in this queue, of those the caller may see. Unset returns jobs from every queue.",
+            "title": "printer_queue_id"
           },
           "statuses": {
             "description": "Only jobs whose status, as the caller sees it, is one of these. Empty returns every status.",

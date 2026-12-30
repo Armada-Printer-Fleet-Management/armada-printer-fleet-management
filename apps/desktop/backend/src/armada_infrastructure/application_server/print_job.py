@@ -1,8 +1,9 @@
+from collections.abc import Collection
 from functools import cached_property
 
 from core_domain.ddd import Page
 from core_domain.ids import PrinterId, PrinterQueueId, PrintJobId
-from core_domain.print_job import PrintJob
+from core_domain.print_job import PrintJob, PrintJobStatus
 from proto_utils.gen.common.v1.page_pb2 import PageRequest
 from proto_utils.gen.id.v1 import print_job_id_pb2, printer_id_pb2, printer_queue_id_pb2
 from proto_utils.gen.server.v1.print_job_service_connect import PrintJobServiceClientSync
@@ -44,10 +45,22 @@ class ApplicationServerPrintJobs(
             response = self._client.get_print_job(request)
         return self._mapper.to_entity(response.print_job)
 
-    def page(self, page_size: int, page_token: str) -> Page[PrintJob]:
-        request = ListPrintJobsRequest(page=PageRequest(page_size=page_size, page_token=page_token))
+    def page(
+        self,
+        page_size: int,
+        page_token: str,
+        statuses: Collection[PrintJobStatus] = (),
+        printer_queue_id: PrinterQueueId | None = None,
+    ) -> Page[PrintJob]:
+        request = ListPrintJobsRequest(
+            page=PageRequest(page_size=page_size, page_token=page_token),
+            statuses=[self._mapper.status_to_proto(status) for status in statuses],
+            printer_queue_id=self._mapper.optional_id_to_proto(
+                printer_queue_id_pb2.PrinterQueueId, printer_queue_id
+            ),
+        )
         with self._server_errors_as_domain():
-            response = self._client.list_print_jobs(request)
+            response = self._client.list_print_jobs(request, timeout_ms=self._LIST_TIMEOUT_MS)
         return Page(
             [self._mapper.to_entity(print_job) for print_job in response.print_jobs],
             response.page.next_page_token,

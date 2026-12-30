@@ -1,8 +1,9 @@
 from abc import abstractmethod
+from collections.abc import Collection
 
 from core_domain.ddd import AbstractReadRepository, Page
 from core_domain.ids import PrinterId, PrinterQueueId, PrintJobId
-from core_domain.print_job import PrintJob
+from core_domain.print_job import PrintJob, PrintJobStatus
 
 
 class PrintJobRepository(AbstractReadRepository[PrintJobId, PrintJob]):
@@ -10,7 +11,15 @@ class PrintJobRepository(AbstractReadRepository[PrintJobId, PrintJob]):
     applies it and returns the result. Implementations live in armada_infrastructure."""
 
     @abstractmethod
-    def page(self, page_size: int, page_token: str) -> Page[PrintJob]: ...
+    def page(
+        self,
+        page_size: int,
+        page_token: str,
+        statuses: Collection[PrintJobStatus] = (),
+        printer_queue_id: PrinterQueueId | None = None,
+    ) -> Page[PrintJob]:
+        """Newest first, of only the jobs matching every filter given. No statuses means every
+        status."""
 
     @abstractmethod
     def request_start_review(self, print_job_id: PrintJobId) -> PrintJob: ...

@@ -3,7 +3,7 @@
 from collections.abc import Iterable
 from dataclasses import replace
 
-from core_domain.ddd import EntityNotFound, Page
+from core_domain.ddd import AlreadyExists, EntityNotFound, Page
 from core_domain.ids import PrinterQueueId
 from core_domain.queue import PrinterQueue
 
@@ -26,6 +26,9 @@ class InMemoryPrinterQueueRepository(PrinterQueueRepository):
         return _copy(self._printer_queues[entity_id])
 
     async def save(self, entity: PrinterQueue) -> None:
+        others = [queue for queue in self._printer_queues.values() if queue.id != entity.id]
+        if any(queue.name.lower() == entity.name.lower() for queue in others):
+            raise AlreadyExists("printer queue", "name")
         self._printer_queues[entity.id] = _copy(entity)
 
     async def page(self, page_size: int, page_token: str) -> Page[PrinterQueue]:

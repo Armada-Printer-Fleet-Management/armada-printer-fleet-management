@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import pytest
-from core_domain.ddd import EntityNotFound, InvalidPageToken
+from core_domain.ddd import AlreadyExists, EntityNotFound, InvalidPageToken
 from core_domain.ids import PrinterQueueId, UserId
 from core_domain.queue import PrinterQueue, PrinterQueueMembership, PrinterQueueRole
 from sqlalchemy.ext.asyncio import AsyncConnection
@@ -49,11 +49,11 @@ def membership(role: PrinterQueueRole = PrinterQueueRole.MEMBER) -> PrinterQueue
 
 
 def printer_queue(minutes: int = 0, members: int = 2) -> PrinterQueue:
-    """A queue with every field set."""
+    """A queue with every field set, whose name differs for each minutes."""
     time = START + timedelta(minutes=minutes)
     return PrinterQueue(
         id=PrinterQueueId.new(),
-        name="Robotics club",
+        name=f"Robotics club {minutes}",
         type="club",
         is_active=True,
         requires_approval=False,
@@ -62,7 +62,7 @@ def printer_queue(minutes: int = 0, members: int = 2) -> PrinterQueue:
         description="Parts for the club",
         user_id=UserId.new(),
         max_jobs_per_user=3,
-        join_code_hash="hash",
+        join_code="ROBO-4KX2",
         memberships=[membership() for _ in range(members)],
     )
 
@@ -91,7 +91,7 @@ async def test_save_then_get_round_trips_every_field(repository: PrinterQueueRep
 
 async def test_unset_fields_stay_unset(repository: PrinterQueueRepository) -> None:
     original = replace(
-        printer_queue(members=0), user_id=None, max_jobs_per_user=None, join_code_hash=None
+        printer_queue(members=0), user_id=None, max_jobs_per_user=None, join_code=None
     )
     await repository.save(original)
     await assert_stored(repository, original)
@@ -114,6 +114,35 @@ async def test_a_second_save_stores_exactly_the_new_memberships(
     await assert_stored(repository, changed)
     loaded = await repository.get(original.id)
     assert removed.user_id not in {each.user_id for each in loaded.memberships}
+
+
+@pytest.mark.parametrize(
+    "name", ["Robotics club", "ROBOTICS club"], ids=["same name", "different case"]
+)
+async def test_a_second_queue_with_a_used_name_is_refused_and_not_stored(
+    repository: PrinterQueueRepository, name: str
+) -> None:
+    await repository.save(replace(printer_queue(), name="Robotics club"))
+    duplicate = replace(printer_queue(minutes=1), name=name)
+
+    with pytest.raises(AlreadyExists) as raised:
+        await repository.save(duplicate)
+
+    assert raised.value.field == "name"
+    with pytest.raises(EntityNotFound):
+        await repository.get(duplicate.id)
+
+
+async def test_a_queue_can_be_saved_again_with_its_own_name(
+    repository: PrinterQueueRepository,
+) -> None:
+    original = printer_queue()
+    await repository.save(original)
+
+    changed = replace(original, is_active=False)
+    await repository.save(changed)
+
+    await assert_stored(repository, changed)
 
 
 async def test_page_returns_newest_first_with_memberships(

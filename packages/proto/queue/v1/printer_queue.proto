@@ -36,4 +36,6 @@ message PrinterQueue {
   optional uint32 max_jobs_per_user = 8;
   // Whether staff must approve a job before it prints.
   bool requires_approval = 9;
+  // What a person types to join the queue. Unset for a queue nobody joins by code.
+  optional string join_code = 10;
 }

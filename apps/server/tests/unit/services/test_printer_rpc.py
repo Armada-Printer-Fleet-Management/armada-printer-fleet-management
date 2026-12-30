@@ -1,3 +1,4 @@
+import pytest
 from core_domain.ddd import Unavailable
 from core_domain.ids import PrinterQueueId
 from core_domain.queue import PrinterQueue
@@ -15,13 +16,24 @@ from api.infrastructure.dev_data import (
 from api.infrastructure.fleet.local_printer_server import LocalPrinterServer
 from api.infrastructure.fleet.simulated_printer_server_plugin import SimulatedPrinterServerPlugin
 from api.infrastructure.printer_queue_memory import InMemoryPrinterQueueRepository
+from tests.callers import AS_STAFF, token_is_role
 from tests.fake_app import FakeApp, fake_services
 from tests.rpc import id_json, post
 from tests.samples import NOW
 
 
-def test_list_printer_queues_returns_the_open_queue(client: TestClient) -> None:
-    response = client.post(f"{API_PREFIX}/server.v1.PrinterQueueService/ListPrinterQueues", json={})
+@pytest.fixture
+def staff_client(fake_app: FakeApp) -> TestClient:
+    """Only staff may read queues."""
+    client = fake_app(verify=token_is_role)
+    client.headers.update(AS_STAFF)
+    return client
+
+
+def test_list_printer_queues_returns_the_open_queue(staff_client: TestClient) -> None:
+    response = staff_client.post(
+        f"{API_PREFIX}/server.v1.PrinterQueueService/ListPrinterQueues", json={}
+    )
     listed = [queue["id"] for queue in response.json()["printerQueues"]]
     assert id_json(STUB_PRINTER_QUEUE_ID) in listed
 
@@ -91,18 +103,18 @@ def test_list_printers_rejects_a_page_token(client: TestClient) -> None:
     assert body["code"] == "invalid_argument"
 
 
-def test_get_printer_queue_returns_the_queue(client: TestClient) -> None:
+def test_get_printer_queue_returns_the_queue(staff_client: TestClient) -> None:
     body = {"printerQueueId": id_json(STUB_PRINTER_QUEUE_ID)}
 
-    queue = post(client, f"{_QUEUES}/GetPrinterQueue", body)["printerQueue"]
+    queue = post(staff_client, f"{_QUEUES}/GetPrinterQueue", body)["printerQueue"]
 
     assert queue["id"] == id_json(STUB_PRINTER_QUEUE_ID)
     assert queue["name"] == "General"
 
 
-def test_get_printer_queue_reports_an_unknown_id(client: TestClient) -> None:
+def test_get_printer_queue_reports_an_unknown_id(staff_client: TestClient) -> None:
     body = {"printerQueueId": _UNKNOWN_QUEUE}
-    assert post(client, f"{_QUEUES}/GetPrinterQueue", body, 404)["code"] == "not_found"
+    assert post(staff_client, f"{_QUEUES}/GetPrinterQueue", body, 404)["code"] == "not_found"
 
 
 class _UnreachablePrinters(SimulatedPrinterServerPlugin):
@@ -128,7 +140,8 @@ class _UnavailableQueues(InMemoryPrinterQueueRepository):
 
 
 def test_a_queue_store_outage_is_unavailable_without_its_cause(fake_app: FakeApp) -> None:
-    client = fake_app(fake_services(printer_queues=_UnavailableQueues()))
+    client = fake_app(fake_services(printer_queues=_UnavailableQueues()), verify=token_is_role)
+    client.headers.update(AS_STAFF)
     body = {"printerQueueId": id_json(STUB_PRINTER_QUEUE_ID)}
 
     assert post(client, f"{_QUEUES}/GetPrinterQueue", body, 503) == {

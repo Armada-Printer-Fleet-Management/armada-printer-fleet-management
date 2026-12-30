@@ -81,12 +81,13 @@ ACCESS: Mapping[Endpoint, Allowed] = {
 }
 
 
-# Refused for anyone the table does not allow even while AUTH_ENFORCE is off, because each changes
-# what every user sees and nothing else stops a signed-in student from calling it.
+# Refused for anyone the table does not allow even while AUTH_ENFORCE is off, because nothing else
+# stops them: each changes what every user sees, or hands out queues' join codes.
 ALWAYS_ENFORCED: frozenset[Endpoint] = frozenset(
     {
         Endpoint("POST", f"{API_PREFIX}/server.v1.BrandService/UpdateBrand"),
         Endpoint("POST", f"{API_PREFIX}/server.v1.BrandService/DeleteBrand"),
+        rpc_service("PrinterQueueService"),
     }
 )
 

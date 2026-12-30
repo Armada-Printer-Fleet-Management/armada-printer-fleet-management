@@ -68,7 +68,7 @@ _printer_queues = _table(
     "is_active",
     "max_jobs_per_user",
     "requires_approval",
-    "join_code_hash",
+    "join_code",
     "created_at",
     "updated_at",
 )
@@ -156,7 +156,7 @@ def _printer_queue_rows() -> Rows:
             "is_active": queue.is_active,
             "max_jobs_per_user": queue.max_jobs_per_user,
             "requires_approval": queue.requires_approval,
-            "join_code_hash": queue.join_code_hash,
+            "join_code": queue.join_code,
             "created_at": queue.created_at,
             "updated_at": queue.updated_at,
         }
