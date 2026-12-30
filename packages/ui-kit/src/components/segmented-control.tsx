@@ -7,6 +7,8 @@ import { Tooltip } from './tooltip';
 export interface SegmentedControlOption<V extends string> {
   value: V;
   label: string;
+  /** Drawn in place of the label, which is still read out, such as S for Small. */
+  short?: string;
   icon?: React.ComponentType<IconProps>;
 }
 
@@ -23,8 +25,14 @@ export interface SegmentedControlProps<V extends string> extends Omit<
   onValueChange: (value: V) => void;
   orientation?: 'horizontal' | 'vertical';
   iconOnly?: boolean;
+  size?: 'default' | 'small';
   ref?: React.Ref<HTMLFieldSetElement>;
 }
+
+const SEGMENT_SIZES = {
+  default: { icon: 'size-9', label: 'h-9 px-2' },
+  small: { icon: 'size-7', label: 'h-7 px-2.5' },
+};
 
 /**
  * One choice from a few, all visible at once. Built on native radio inputs, so arrow keys move
@@ -38,6 +46,7 @@ export function SegmentedControl<V extends string>({
   onValueChange,
   orientation = 'horizontal',
   iconOnly = false,
+  size = 'default',
   className,
   ref,
   ...props
@@ -68,16 +77,23 @@ export function SegmentedControl<V extends string>({
             />
             <span
               className={cn(
-                'flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-sm text-sm font-medium text-muted-foreground',
+                'flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-sm font-medium text-muted-foreground',
+                size === 'small' ? 'text-xs' : 'text-sm',
                 'hover:bg-secondary-hover hover:text-foreground',
                 'peer-checked:bg-card peer-checked:text-foreground peer-checked:shadow-sm',
                 'peer-focus-visible:outline-2 peer-focus-visible:outline-offset-1 peer-focus-visible:outline-ring',
-                iconOnly ? 'size-9' : 'h-9 px-2',
+                'peer-disabled:cursor-not-allowed peer-disabled:opacity-50',
+                SEGMENT_SIZES[size][iconOnly ? 'icon' : 'label'],
               )}
             >
               {Icon && <Icon className="size-4" />}
               {iconOnly ? (
                 <span className="sr-only">{option.label}</span>
+              ) : option.short ? (
+                <>
+                  <span aria-hidden="true">{option.short}</span>
+                  <span className="sr-only">{option.label}</span>
+                </>
               ) : (
                 option.label
               )}
