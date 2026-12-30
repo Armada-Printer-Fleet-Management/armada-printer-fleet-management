@@ -46,7 +46,7 @@ implementations in `plugins/`, never here.
 | `export_openapi.py`    | Writes the API spec into `docs/api/` |
 | `api/routers/brand.py` | `GET /api/brand.css`, the installation's brand as CSS variables, and `GET /api/brand/logo/<theme>`, the logos it links; both with an `ETag` and `Cache-Control: no-cache`. Public, as is `GetBrand`. `UpdateBrand` and `DeleteBrand` are admin-only and refuse a change made from an out-of-date copy |
 | `api/common/brand_logo.py` | Checks an uploaded logo before it is stored: an SVG is rebuilt from an element and attribute allowlist (no DOCTYPE, scripts or outside links); a PNG's header and size are checked |
-| `ALWAYS_ENFORCED` in `api/common/access_policy.py` | Endpoints refused for a caller `ACCESS` does not allow even while `AUTH_ENFORCE` is off, because they change what every user sees. Add one only for that reason |
+| `ALWAYS_ENFORCED` in `api/common/access_policy.py` | Endpoints refused for a caller `ACCESS` does not allow even while `AUTH_ENFORCE` is off, because they change what every user sees or return queues' join codes. Add one only for such a reason |
 
 ## Adding a use case
 

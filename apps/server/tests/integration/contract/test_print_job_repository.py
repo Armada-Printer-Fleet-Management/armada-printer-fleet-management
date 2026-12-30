@@ -9,7 +9,7 @@ from uuid import uuid4
 
 import pytest
 from core_domain.ddd import EntityNotFound, InvalidPageToken
-from core_domain.ids import PrintJobId, UserId
+from core_domain.ids import PrinterQueueId, PrintJobId, UserId
 from core_domain.print_job import PrintJob, PrintJobStatus
 
 from api.domains.print_job.repository import PrintJobRepository
@@ -46,10 +46,13 @@ def job(
     minutes: int = 0,
     user_id: UserId | None = None,
     status: PrintJobStatus = PrintJobStatus.DRAFT,
+    printer_queue_id: PrinterQueueId | None = None,
 ) -> PrintJob:
     time = START + timedelta(minutes=minutes)
     owner = UserId.new() if user_id is None else user_id
-    return PrintJob(PrintJobId.new(), owner, status, time, time, "notes")
+    return PrintJob(
+        PrintJobId.new(), owner, status, time, time, "notes", printer_queue_id=printer_queue_id
+    )
 
 
 async def saved(repository: PrintJobRepository, count: int) -> list[PrintJob]:
@@ -218,6 +221,98 @@ async def test_an_empty_set_of_statuses_returns_no_jobs(repository: PrintJobRepo
 
     assert (every_job.items, every_job.next_page_token) == ([], "")
     assert (own_jobs.items, own_jobs.next_page_token) == ([], "")
+
+
+async def saved_in(
+    repository: PrintJobRepository, queues: list[PrinterQueueId | None]
+) -> list[PrintJob]:
+    """One submitted job per queue in the list, a minute apart in that order."""
+    jobs = [
+        job(minutes, status=PrintJobStatus.SUBMITTED, printer_queue_id=queue)
+        for minutes, queue in enumerate(queues)
+    ]
+    for print_job in jobs:
+        await repository.save(print_job)
+    return jobs
+
+
+async def test_a_queues_page_holds_only_that_queues_jobs_newest_first(
+    repository: PrintJobRepository,
+) -> None:
+    queue, other = PrinterQueueId.new(), PrinterQueueId.new()
+    jobs = await saved_in(repository, [queue, other, None, queue, other])
+
+    page = await repository.page(10, "", printer_queue_id=queue)
+
+    assert [print_job.id for print_job in page.items] == [jobs[3].id, jobs[0].id]
+    assert page.next_page_token == ""
+
+
+async def test_a_queues_page_tokens_reach_each_of_its_jobs_once(
+    repository: PrintJobRepository,
+) -> None:
+    queue, other = PrinterQueueId.new(), PrinterQueueId.new()
+    jobs = await saved_in(repository, [queue, other, queue, queue, other, other, queue, queue])
+
+    paged: list[PrintJobId] = []
+    token = ""
+    while True:
+        page = await repository.page(2, token, printer_queue_id=queue)
+        paged += [print_job.id for print_job in page.items]
+        token = page.next_page_token
+        if not token:
+            break
+
+    assert paged == [
+        print_job.id for print_job in reversed(jobs) if print_job.printer_queue_id == queue
+    ]
+
+
+async def test_a_queue_and_statuses_together_return_only_jobs_matching_both(
+    repository: PrintJobRepository,
+) -> None:
+    queue, other = PrinterQueueId.new(), PrinterQueueId.new()
+    wanted = job(0, status=PrintJobStatus.SUBMITTED, printer_queue_id=queue)
+    wrong_status = job(1, status=PrintJobStatus.PRINTING, printer_queue_id=queue)
+    wrong_queue = job(2, status=PrintJobStatus.SUBMITTED, printer_queue_id=other)
+    for print_job in (wanted, wrong_status, wrong_queue):
+        await repository.save(print_job)
+
+    page = await repository.page(10, "", MATCHING, printer_queue_id=queue)
+
+    assert [print_job.id for print_job in page.items] == [wanted.id]
+
+
+async def test_page_for_user_in_a_queue_returns_only_that_users_jobs_in_it(
+    repository: PrintJobRepository,
+) -> None:
+    user, other_user = UserId.new(), UserId.new()
+    queue, other_queue = PrinterQueueId.new(), PrinterQueueId.new()
+    wanted = job(0, user, printer_queue_id=queue)
+    wrong_queue = job(1, user, printer_queue_id=other_queue)
+    wrong_user = job(2, other_user, printer_queue_id=queue)
+    for print_job in (wanted, wrong_queue, wrong_user):
+        await repository.save(print_job)
+
+    page = await repository.page_for_user(user, 10, "", printer_queue_id=queue)
+
+    assert [print_job.id for print_job in page.items] == [wanted.id]
+
+
+async def test_a_page_stays_put_when_the_job_it_starts_after_leaves(
+    repository: PrintJobRepository,
+) -> None:
+    queue = PrinterQueueId.new()
+    submitted = frozenset({PrintJobStatus.SUBMITTED})
+    jobs = await saved_in(repository, [queue] * 5)
+    first = await repository.page(2, "", submitted, printer_queue_id=queue)
+
+    leaving = first.items[-1]
+    leaving.status = PrintJobStatus.REJECTED
+    await repository.save(leaving)
+    second = await repository.page(2, first.next_page_token, submitted, printer_queue_id=queue)
+
+    assert [print_job.id for print_job in second.items] == [jobs[2].id, jobs[1].id]
 
 
 async def test_page_of_an_empty_repository(repository: PrintJobRepository) -> None:

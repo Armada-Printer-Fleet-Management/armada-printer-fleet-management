@@ -11,7 +11,10 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from api.domains.queue.repository import PrinterQueueRepository
 from api.infrastructure.enum_ids import PRINTER_QUEUE_ROLE_IDS, by_stored_id
 from api.infrastructure.sql_columns import optional_typed_id, optional_uuid
-from api.infrastructure.sql_repository import SqlRepository
+from api.infrastructure.sql_repository import SqlRepository, UniqueFields
+
+# The unique index on the lower-cased name.
+_UNIQUE: UniqueFields = {"printer_queues_lower_name_key": ("printer queue", "name")}
 
 _PRINTER_QUEUE_ROLE = by_stored_id(PRINTER_QUEUE_ROLE_IDS)
 
@@ -27,7 +30,7 @@ _printer_queues = sa.Table(
     sa.Column("is_active", sa.Boolean(), nullable=False),
     sa.Column("max_jobs_per_user", sa.Integer(), nullable=True),
     sa.Column("requires_approval", sa.Boolean(), nullable=False),
-    sa.Column("join_code_hash", sa.Text(), nullable=True),
+    sa.Column("join_code", sa.Text(), nullable=True),
     sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
     sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
 )
@@ -53,7 +56,7 @@ def _row(printer_queue: PrinterQueue) -> dict[str, object]:
         "is_active": printer_queue.is_active,
         "max_jobs_per_user": printer_queue.max_jobs_per_user,
         "requires_approval": printer_queue.requires_approval,
-        "join_code_hash": printer_queue.join_code_hash,
+        "join_code": printer_queue.join_code,
         "created_at": printer_queue.created_at,
         "updated_at": printer_queue.updated_at,
     }
@@ -70,7 +73,7 @@ def _printer_queue(row: sa.RowMapping) -> PrinterQueue:
         is_active=row["is_active"],
         max_jobs_per_user=row["max_jobs_per_user"],
         requires_approval=row["requires_approval"],
-        join_code_hash=row["join_code_hash"],
+        join_code=row["join_code"],
         created_at=row["created_at"],
         updated_at=row["updated_at"],
     )
@@ -114,7 +117,7 @@ class SqlPrinterQueueRepository(SqlRepository, PrinterQueueRepository):
 
     async def save(self, entity: PrinterQueue) -> None:
         async with self._transaction() as connection:
-            await self._upsert_on(connection, _printer_queues, _row(entity))
+            await self._upsert_on(connection, _printer_queues, _row(entity), unique=_UNIQUE)
             await self._save_memberships(connection, entity)
 
     async def _save_memberships(self, connection: AsyncConnection, entity: PrinterQueue) -> None:

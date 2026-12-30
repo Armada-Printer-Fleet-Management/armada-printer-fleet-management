@@ -49,7 +49,7 @@ class ApplicationServerPrinterQueues(
             page=PageRequest(page_size=page_size, page_token=page_token)
         )
         with self._server_errors_as_domain():
-            response = self._client.list_printer_queues(request)
+            response = self._client.list_printer_queues(request, timeout_ms=self._LIST_TIMEOUT_MS)
         return Page(
             [self._mapper.to_entity(queue) for queue in response.printer_queues],
             response.page.next_page_token,

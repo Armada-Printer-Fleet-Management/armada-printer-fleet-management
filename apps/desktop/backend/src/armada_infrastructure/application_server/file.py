@@ -40,5 +40,5 @@ class ApplicationServerFiles(ApplicationServerClient[FileId, file_id_pb2.FileId]
     def files(self, file_ids: Iterable[FileId]) -> list[File]:
         request = ListFilesRequest(file_ids=[self._id(file_id) for file_id in file_ids])
         with self._server_errors_as_domain():
-            response = self._client.list_files(request)
+            response = self._client.list_files(request, timeout_ms=self._LIST_TIMEOUT_MS)
         return [self._mapper.to_entity(file) for file in response.files]

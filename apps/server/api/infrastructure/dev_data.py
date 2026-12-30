@@ -192,6 +192,7 @@ def stub_printer_queues() -> list[PrinterQueue]:
             description="Parts for the robotics club's projects",
             user_id=STUB_ADMIN_ID,
             max_jobs_per_user=3,
+            join_code="ROBO-4KX2",
             memberships=[
                 PrinterQueueMembership(STUB_STUDENT_ID, PrinterQueueRole.MEMBER),
                 PrinterQueueMembership(STUB_STAFF_ID, PrinterQueueRole.MANAGER),

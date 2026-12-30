@@ -32,7 +32,7 @@ class PrinterQueue(Entity[PrinterQueueId]):
     """A line of print jobs waiting for a printer. Shared by every app; only the remote server
     persists a change to one.
 
-    memberships and join_code_hash never leave the server, so on a client they are always empty."""
+    memberships never leave the server, so on a client they are always empty."""
 
     id: PrinterQueueId
     name: str
@@ -47,8 +47,8 @@ class PrinterQueue(Entity[PrinterQueueId]):
     user_id: UserId | None = None
     # None means no limit.
     max_jobs_per_user: int | None = None
-    # Kept out of repr, so logging a queue cannot expose it.
-    join_code_hash: str | None = field(default=None, repr=False)
+    # What a person types to join the queue. None for a queue nobody joins by code.
+    join_code: str | None = None
     memberships: list[PrinterQueueMembership] = field(default_factory=list[PrinterQueueMembership])
 
     def can_accept_jobs(self) -> bool:

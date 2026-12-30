@@ -21,6 +21,7 @@ from api.infrastructure.postgres_database import PostgresDatabase
 from api.main import production_parts
 from dev_seed import seed
 from migrations.identity_provider.keycloak import realm as keycloak_realm
+from tests.callers import token_is_role
 from tests.integration.utils.docker_stack import DockerStack
 from tests.integration.utils.file_store import empty_bucket
 from tests.postgres import truncate_tables
@@ -110,9 +111,9 @@ async def postgres_database() -> AsyncIterator[PostgresDatabase]:
 @pytest.fixture
 def app_client(restore_logging: None) -> Iterator[TestClient]:
     """The production-wired application with its lifespan running against the stack, signed in as
-    the seeded student. It is built for each test, so no test sees the in-memory state another
-    left behind."""
-    app = build_app(replace(production_parts(), verify=_seeded_student))
+    the seeded student, or as staff with AS_STAFF's headers. It is built for each
+    test, so no test sees the in-memory state another left behind."""
+    app = build_app(replace(production_parts(), verify=_seeded_caller))
     # Async psycopg cannot run on Windows' default ProactorEventLoop.
     with TestClient(
         app,
@@ -122,8 +123,10 @@ def app_client(restore_logging: None) -> Iterator[TestClient]:
         yield client
 
 
-async def _seeded_student(token: str) -> Caller:
+async def _seeded_caller(token: str) -> Caller:
     """Stands in for the token check, so each request is the seeded student's while the server
-    still finds that user in the database."""
+    still finds that user in the database. A role as the token is that role instead."""
+    if token in Role:
+        return await token_is_role(token)
     student = next(user for user in stub_users() if user.id == STUB_STUDENT_ID)
     return Caller(student.identity_provider_ref, frozenset({Role.STUDENT}))

@@ -92,6 +92,8 @@ message ListPrintJobsRequest {
   repeated print_job.v1.PrintJobStatus statuses = 2;
   // Return only the caller's own jobs, as a student sees them, whatever the caller's role.
   bool own_only = 3;
+  // Only jobs in this queue, of those the caller may see. Unset returns jobs from every queue.
+  id.v1.PrinterQueueId printer_queue_id = 4;
 }
 
 // One page of jobs and their files.

@@ -1,6 +1,7 @@
 """Print jobs, read from and changed on the application server through the print_job domain."""
 
 from core_domain.ids import PrinterId, PrinterQueueId, PrintJobId
+from core_domain.print_job import PrintJobStatus
 from proto_utils.gen.common.v1.page_pb2 import PageResponse
 from proto_utils.gen.server.v1.print_job_service_pb2 import (
     GetPrintJobRequest,
@@ -22,6 +23,13 @@ class PrintJobIpc(IpcModule):
     def __init__(self, print_jobs: PrintJobService) -> None:
         self._print_jobs = print_jobs
 
+    def _status(self, value: int) -> PrintJobStatus:
+        status = self._mapper.status_from_proto(value, sees_every_status=True)
+        if not isinstance(status, PrintJobStatus):
+            # Refused rather than dropped, because no statuses at all would list every job.
+            raise ValueError(f"{value} is a status only students are shown")
+        return status
+
     @proto_call(GetPrintJobRequest)
     def print_job(self, request: GetPrintJobRequest) -> GetPrintJobResponse:
         print_job_id = self._mapper.id_from_proto(PrintJobId, request.print_job_id)
@@ -31,7 +39,12 @@ class PrintJobIpc(IpcModule):
     @proto_call(ListPrintJobsRequest)
     def list_print_jobs(self, request: ListPrintJobsRequest) -> ListPrintJobsResponse:
         """Files are left out; the frontend reads them through the file capability."""
-        page = self._print_jobs.page(request.page.page_size, request.page.page_token)
+        page = self._print_jobs.page(
+            request.page.page_size,
+            request.page.page_token,
+            [self._status(value) for value in request.statuses],
+            self._mapper.optional_id_from_proto(PrinterQueueId, request.printer_queue_id),
+        )
         return ListPrintJobsResponse(
             print_jobs=[self._mapper.to_proto(print_job) for print_job in page.items],
             page=PageResponse(next_page_token=page.next_page_token),

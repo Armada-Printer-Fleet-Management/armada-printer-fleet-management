@@ -57,10 +57,17 @@ def _print_job(row: sa.RowMapping) -> PrintJob:
     )
 
 
-def _in(statuses: frozenset[PrintJobStatus] | None) -> sa.ColumnElement[bool] | None:
-    if statuses is None:
-        return None
-    return _print_jobs.c.status.in_([PRINT_JOB_STATUS_IDS[status] for status in statuses])
+def _matches(
+    statuses: frozenset[PrintJobStatus] | None, printer_queue_id: PrinterQueueId | None
+) -> sa.ColumnElement[bool]:
+    """Matches every job when neither filter is given."""
+    matches = sa.true()
+    if statuses is not None:
+        stored = [PRINT_JOB_STATUS_IDS[status] for status in statuses]
+        matches = sa.and_(matches, _print_jobs.c.status.in_(stored))
+    if printer_queue_id is not None:
+        matches = sa.and_(matches, _print_jobs.c.printer_queue_id == printer_queue_id.value)
+    return matches
 
 
 class SqlPrintJobRepository(SqlRepository, PrintJobRepository):
@@ -82,9 +89,14 @@ class SqlPrintJobRepository(SqlRepository, PrintJobRepository):
         page_size: int,
         page_token: str,
         statuses: frozenset[PrintJobStatus] | None = None,
+        printer_queue_id: PrinterQueueId | None = None,
     ) -> Page[PrintJob]:
         return await self._newest_first_page(
-            _print_jobs, _print_job, page_size, page_token, where=_in(statuses)
+            _print_jobs,
+            _print_job,
+            page_size,
+            page_token,
+            where=_matches(statuses, printer_queue_id),
         )
 
     async def page_for_user(
@@ -93,13 +105,13 @@ class SqlPrintJobRepository(SqlRepository, PrintJobRepository):
         page_size: int,
         page_token: str,
         statuses: frozenset[PrintJobStatus] | None = None,
+        printer_queue_id: PrinterQueueId | None = None,
     ) -> Page[PrintJob]:
         owned = _print_jobs.c.user_id == user_id.value
-        in_statuses = _in(statuses)
         return await self._newest_first_page(
             _print_jobs,
             _print_job,
             page_size,
             page_token,
-            where=owned if in_statuses is None else sa.and_(owned, in_statuses),
+            where=sa.and_(owned, _matches(statuses, printer_queue_id)),
         )

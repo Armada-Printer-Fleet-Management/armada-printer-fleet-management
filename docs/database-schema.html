@@ -164,7 +164,7 @@
           <div class="note"><h3>One source for each fact</h3><p>Who did something and when lives in the event and audit tables, not copied onto every row. Timestamps are kept to a small shared set: <code>created_at</code>, <code>updated_at</code>, <code>deleted_at</code> and <code>expires_at</code>.</p></div>
           <div class="note"><h3>History is append-only</h3><p>AuditLog, PrintJobEvent, PrinterEvent and FilamentLedgerEntry are never updated or deleted. Balances come from the ledger, and a job's actual time and filament are the sum of its PrinterEvent attempts.</p></div>
           <div class="note"><h3>Enums are fixed UUIDs</h3><p>An <code>enum</code> column stores a UUID that never changes, never a number or a name, so renaming a value can't change what existing rows mean. Lists that differ between institutions, such as queue types, are data instead.</p></div>
-          <div class="note"><h3>Secrets stay out</h3><p>The identity provider holds passwords, sessions and tokens. Queue join codes are hashed. File storage keys are opaque, and download links are never stored.</p></div>
+          <div class="note"><h3>Secrets stay out</h3><p>The identity provider holds passwords, sessions and tokens. File storage keys are opaque, and download links are never stored.</p></div>
         </div>
 
         <h2 id="gaps">Open questions</h2>
@@ -271,7 +271,7 @@
             ['material', 'text?', '', '', 'Read from the G-code.'],
             ['expires_at', 'timestamp?', '', '', 'When the file may be cleaned up.'],
             ['deleted_at', 'timestamp?', '', '', 'Soft delete.']] },
-          PrinterQueue: { d: 'queue', c: [
+          PrinterQueue: { d: 'queue', f: ['unique: name, ignoring case'], c: [
             ['id', 'uuid', 'pk', ''],
             ['name', 'text', '', ''],
             ['type', 'text', '', '', 'For example course, club, event. Data, not an enum, since it differs between institutions.'],
@@ -280,7 +280,7 @@
             ['is_active', 'bool', '', '', 'Only an active queue accepts new jobs.'],
             ['max_jobs_per_user', 'int?', '', ''],
             ['requires_approval', 'bool', '', ''],
-            ['join_code_hash', 'text?', '', '', 'Only if students join with a code. Hashed; the raw code is shown once.']] },
+            ['join_code', 'text?', '', '', 'Only if students join with a code. Readable, so staff can share it.']] },
           PrinterQueueTag: { d: 'queue', b: ['join table'], f: ['key (printer_queue_id, tag_id) · no rows = any printer'], c: [
             ['printer_queue_id', 'uuid', 'fk', 'PrinterQueue'],
             ['tag_id', 'uuid', 'ref', 'Tag', 'A printer qualifies when it carries all of the queue’s tags.']] },

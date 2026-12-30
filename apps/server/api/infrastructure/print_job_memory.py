@@ -5,15 +5,21 @@ from collections.abc import Iterable
 from dataclasses import replace
 
 from core_domain.ddd import EntityNotFound, Page
-from core_domain.ids import PrintJobId, UserId
+from core_domain.ids import PrinterQueueId, PrintJobId, UserId
 from core_domain.print_job import PrintJob, PrintJobStatus
 
 from api.domains.print_job.repository import PrintJobRepository
 from api.infrastructure.page import newest_first_page
 
 
-def _in(print_job: PrintJob, statuses: frozenset[PrintJobStatus] | None) -> bool:
-    return statuses is None or print_job.status in statuses
+def _matches(
+    print_job: PrintJob,
+    statuses: frozenset[PrintJobStatus] | None,
+    printer_queue_id: PrinterQueueId | None,
+) -> bool:
+    return (statuses is None or print_job.status in statuses) and (
+        printer_queue_id is None or print_job.printer_queue_id == printer_queue_id
+    )
 
 
 class InMemoryPrintJobRepository(PrintJobRepository):
@@ -34,8 +40,11 @@ class InMemoryPrintJobRepository(PrintJobRepository):
         page_size: int,
         page_token: str,
         statuses: frozenset[PrintJobStatus] | None = None,
+        printer_queue_id: PrinterQueueId | None = None,
     ) -> Page[PrintJob]:
-        matching = (job for job in self._print_jobs.values() if _in(job, statuses))
+        matching = (
+            job for job in self._print_jobs.values() if _matches(job, statuses, printer_queue_id)
+        )
         return self._copied(newest_first_page(matching, page_size, page_token))
 
     async def page_for_user(
@@ -44,11 +53,12 @@ class InMemoryPrintJobRepository(PrintJobRepository):
         page_size: int,
         page_token: str,
         statuses: frozenset[PrintJobStatus] | None = None,
+        printer_queue_id: PrinterQueueId | None = None,
     ) -> Page[PrintJob]:
         owned = (
             job
             for job in self._print_jobs.values()
-            if job.user_id == user_id and _in(job, statuses)
+            if job.user_id == user_id and _matches(job, statuses, printer_queue_id)
         )
         return self._copied(newest_first_page(owned, page_size, page_token))
 

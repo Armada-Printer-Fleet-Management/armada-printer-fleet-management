@@ -829,3 +829,41 @@ def test_a_student_gets_the_same_list_with_or_without_own_only(fake_app: FakeApp
     assert {job["id"]["value"] for job in with_flag} == {
         str(job.id) for job in print_jobs if job.user_id == STUB_STUDENT_ID
     }
+
+
+def _jobs_in_two_queues(user_id: UserId) -> tuple[PrintJob, PrintJob]:
+    """The user's submitted jobs: the first in the seeded queue, the second in another."""
+    seeded = replace(_seeded_job(STUB_SUBMITTED_JOB_ID), user_id=user_id)
+    return (
+        replace(seeded, id=PrintJobId.new(), printer_queue_id=STUB_PRINTER_QUEUE_ID),
+        replace(seeded, id=PrintJobId.new(), printer_queue_id=PrinterQueueId.new()),
+    )
+
+
+def test_staff_filtering_by_a_queue_get_only_its_jobs(fake_app: FakeApp) -> None:
+    in_queue, elsewhere = _jobs_in_two_queues(STUB_STUDENT_ID)
+    jobs = InMemoryPrintJobRepository([in_queue, elsewhere])
+    client = fake_app(fake_services(print_jobs=jobs), caller=STAFF)
+
+    listed = _listed_ids(client, {"printerQueueId": id_json(STUB_PRINTER_QUEUE_ID)})
+
+    assert listed == {str(in_queue.id)}
+
+
+def test_a_student_filtering_by_a_queue_gets_only_their_own_jobs_in_it(fake_app: FakeApp) -> None:
+    own_in_queue, own_elsewhere = _jobs_in_two_queues(STUB_STUDENT_ID)
+    others_in_queue, others_elsewhere = _jobs_in_two_queues(ANOTHER_STUDENT.user_id)
+    jobs = InMemoryPrintJobRepository(
+        [own_in_queue, own_elsewhere, others_in_queue, others_elsewhere]
+    )
+    client = fake_app(fake_services(print_jobs=jobs))
+
+    listed = _listed_ids(client, {"printerQueueId": id_json(STUB_PRINTER_QUEUE_ID)})
+
+    assert listed == {str(own_in_queue.id)}
+
+
+def test_filtering_by_a_malformed_queue_id_is_an_invalid_argument(client: TestClient) -> None:
+    body = call(client, "ListPrintJobs", {"printerQueueId": {"value": "nope"}}, expect=400)
+
+    assert body == {"code": "invalid_argument", "message": "printer_queue_id must be a UUID"}

@@ -21,11 +21,12 @@ class PrinterQueueMapper(ProtoMapper[PrinterQueue, printer_queue_pb2.PrinterQueu
             is_active=entity.is_active,
             max_jobs_per_user=entity.max_jobs_per_user,
             requires_approval=entity.requires_approval,
+            join_code=entity.join_code,
             time_status=TimeStatus(created_at=entity.created_at, updated_at=entity.updated_at),
         )
 
     def to_entity(self, message: printer_queue_pb2.PrinterQueue) -> PrinterQueue:
-        """memberships and join_code_hash are never sent, so the entity comes back without them."""
+        """memberships are never sent, so the entity comes back without them."""
         return PrinterQueue(
             id=self.id_from_proto(ids.PrinterQueueId, message.id),
             name=message.name,
@@ -37,6 +38,7 @@ class PrinterQueueMapper(ProtoMapper[PrinterQueue, printer_queue_pb2.PrinterQueu
                 message.max_jobs_per_user if message.HasField("max_jobs_per_user") else None
             ),
             requires_approval=message.requires_approval,
+            join_code=message.join_code if message.HasField("join_code") else None,
             created_at=message.time_status.created_at.ToDatetime(UTC),
             updated_at=message.time_status.updated_at.ToDatetime(UTC),
         )
